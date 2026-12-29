@@ -14,4 +14,4 @@ To test a changed rule: prepare two folders, change the rule in one, and start e
 
 - One run varies. Act on a difference only when two runs show it or when you can explain it.
 - When everything scores near 100, compare tokens and time, only within the same client. The set finds a clear loss, not a small gain.
-- Add a case when a real mistake in this project was not caught. Cases about this project's own rules are worth more than general ones. When the cases change, old and new scores are not comparable: write that in the note.
+- Add a case to `Brain/tests/cases.json` (same form as `Brain/tools/cases.json`) when a real mistake in this project was not caught. Cases about this project's own rules are worth more than general ones. When the cases change, old and new scores are not comparable: write that in the note.

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import brain_sync
 import code_map
+import core_guard
 import doctor
 import env_log
 import setup
@@ -13,6 +14,7 @@ from backlog import rows as table_rows
 from common import TOOL, locked, state_dir
 
 NOT_SET_UP = "Setup status: NEW"
+MOVE_OUT = "Move own changes out of the core of the Brain"
 
 
 def agent_name(client, session):
@@ -35,6 +37,16 @@ def practice_rows(root, now=None):
         if made or not known:
             env_log.practices_asked(root, now)
         return made
+    return []
+
+
+def core_rows(root):
+    count = len(core_guard.changed(root))
+    log = Backlog(root)
+    if not count or any(MOVE_OUT in log.read(name) for name in (OPEN, DONE)):
+        return []
+    with contextlib.suppress(ValueError):
+        return [plan(log, f"{MOVE_OUT}: {count} file(s), so that updates replace them without joining", "Brain/skills/grow-the-brain/SKILL.md, section Core and own")]
     return []
 
 
@@ -78,6 +90,7 @@ def welcome(root, agent, session, client, versions, fresh=True):
             return "The Brain is busy; run the command again."
         rows = env_log.record(root, versions)
         added, search = fit_check_rows(root, rows), practice_rows(root)
+        core_rows(root)
         notice = env_log.due_notice(root, state, rows)
         log = Backlog(root, session=session)
         log.here = live.here

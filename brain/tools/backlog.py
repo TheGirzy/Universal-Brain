@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from common import ROOT, TOOL, config, git, locked, paths_of, read_json, state_dir, utf8, write
+from common import ROOT, TOOL, config, git, locked, paths_of, read_json, reading, state_dir, utf8, write
 from env_log import LOOKED_UP
 from skills import for_item
 from recall import words
@@ -442,7 +442,7 @@ class Backlog:
             out.append(f"Done when: {'; '.join(conditions)}. Close it with --checked '<what you saw for each>'")
         chosen = skills or for_item(self.root, f"{bare(row[SUMMARY])} {row[WHERE]}", files)
         if chosen:
-            out.append(f"Read first: {', '.join(f'Brain/skills/{s}/SKILL.md' for s in chosen)}. Leave the other skills closed until the work turns to them")
+            out.append(f"Read first: {', '.join(path for s in chosen for path in reading(self.root, 'skills', s))}. Leave the other skills closed until the work turns to them")
         return "\n".join(out)
 
     def away(self, claim):

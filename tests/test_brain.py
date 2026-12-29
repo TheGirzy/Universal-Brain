@@ -339,9 +339,18 @@ class Update(unittest.TestCase):
         (self.home / "brain/RULES.md").write_text("new", encoding="utf-8")
         for text in ("import time\ntime.sleep(60)\n" + good, good.replace("def welcome(", "def welcome(*a, **k):\n    nothing_like_this\n\n\ndef unused(")):
             path.write_text(text, encoding="utf-8")
-            code, out = call([sys.executable, self.home / "install.py", "update", self.root], self.base, BRAIN_PATIENCE="6")
+            code, out = call([sys.executable, self.home / "install.py", "update", self.root], self.base, BRAIN_PATIENCE="15")
             self.assertEqual(code, 3, out)
             self.assertEqual((self.root / "Brain/RULES.md").read_bytes(), rules)
+
+    def test_one_slow_check_of_the_present_brain_does_not_switch_off_the_others(self):
+        path = self.root / "Brain/tools/doctor.py"
+        path.write_text(path.read_text(encoding="utf-8").replace("def pre_commit(root):\n", "def pre_commit(root):\n    import time\n    time.sleep(90)\n", 1), encoding="utf-8")
+        new = self.home / "brain/tools/session.py"
+        new.write_text(new.read_text(encoding="utf-8").replace("def welcome(", "def welcome(*a, **k):\n    nothing_like_this\n\n\ndef unused("), encoding="utf-8")
+        code, out = call([sys.executable, self.home / "install.py", "update", self.root], self.base, BRAIN_PATIENCE="15")
+        self.assertEqual(code, 3, out)
+        self.assertIn("nothing_like_this", out)
 
     def test_what_changed_during_a_failed_update_stays(self):
         sys.path.insert(0, str(HOME))

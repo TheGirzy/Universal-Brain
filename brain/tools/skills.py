@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 import skill_guard
-from common import ROOT, git, paths_of
+from common import ROOT, git, paths_of, reading
 from recall import words
 
 MARK = "This is a discovery stub."
@@ -41,9 +41,11 @@ def entries(root):
     return skills, roles
 
 
-def stub(name, facts, target, extra=""):
+def stub(name, facts, places, extra=""):
+    target, *own = [places] if isinstance(places, str) else places
+    more = f"Then read `{own[0]}` in full: it says what holds in this project, and it wins.\n" if own else ""
     return (f"---\nname: {name}\ndescription: {facts.get('description', '')}\n{extra}---\n{MARK} The text is in `{target}`, one place for every agent.\n\n"
-            f"Read `{target}` in full now and follow it. Paths in it that start with `Brain/` are from the project root.\n")
+            f"Read `{target}` in full now and follow it. Paths in it that start with `Brain/` are from the project root.\n{more}")
 
 
 def index(skills, roles, root):
@@ -66,10 +68,10 @@ def wanted(root):
     files = {INDEX: index(skills, roles, root)}
     for name, facts in skills.items():
         for folder in SKILL_STUBS:
-            files[f"{folder}/{name}/SKILL.md"] = stub(name, facts, f"Brain/skills/{name}/SKILL.md")
+            files[f"{folder}/{name}/SKILL.md"] = stub(name, facts, reading(root, "skills", name))
     for name, facts in roles.items():
         extra = f"disallowedTools: {facts['disallowedTools']}\n" if facts.get("disallowedTools") else ""
-        files[f"{ROLE_STUBS}/{name}.md"] = stub(name, facts, f"Brain/roles/{name}.md", extra)
+        files[f"{ROLE_STUBS}/{name}.md"] = stub(name, facts, reading(root, "roles", name), extra)
     return files
 
 
@@ -159,7 +161,7 @@ def main(argv=None, root=ROOT):
     skills, _ = entries(root)
     found = ranked(root, " ".join(a.words), [f.replace("\\", "/") for f in a.files])
     for name in found:
-        print(f"Brain/skills/{name}/SKILL.md: {skills[name].get('description', '').strip(chr(34))}")
+        print(f"{' and '.join(reading(root, 'skills', name))}: {skills[name].get('description', '').strip(chr(34))}")
     rest = ", ".join(name for name in skills if name not in found)
     print(f"Read only those of these that the work needs, in full. The others stay closed until the work turns to them: {rest}" if found else
           f"No skill clearly fits these words. Read one only when its name covers the work: {rest}")

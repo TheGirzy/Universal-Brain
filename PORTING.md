@@ -14,7 +14,7 @@ Two ways: switch to the Universal Brain and get its updates, or keep the old one
 | A rule that is the same or weaker here | Nothing to move; say so in the list |
 | Decisions, lessons | `Brain/decisions/DECISIONS.md`, `Brain/LESSONS.md` |
 | Open and finished items | `Brain/BACKLOG.md`, `Brain/BACKLOG-DONE.md`, in the columns used here, with the same numbers |
-| Skills and roles | Project skills and roles under their own name. Same subject as one here: put only the difference in the one here, and later updates join it |
+| Skills and roles | Project skills and roles under their own name. Same subject as one here: put only the difference in `THIS-PROJECT.md` beside it (a role: `Brain/roles/this-project/<role>.md`), which updates leave alone |
 | Design, art and reference documents | `Brain/<same folder>`, with links that work |
 | A guard, hook or tool | Its setting here when there is one (`keep`, `instead`, `layers`, `checks`, `tests`, `needs`, `watch`); else it stays where it is, as a `check` or a hook of its own beside the ones of the Brain |
 | Old versions of tools that the Brain has too | Go, after their special behaviour is found and moved |

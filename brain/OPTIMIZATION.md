@@ -18,6 +18,8 @@ If nothing is worth a change, say so and stop: no change is a good result.
 
 This becomes a standing approval when the owner starts this role for the first time. It is the exception to "a changed rule needs the owner's approval", for this role only.
 
+In the core of the Brain (the files that updates replace) nobody changes anything here: what would be better there goes to the owner, with the numbers, for the Universal Brain. "Itself" is about what this project added: PROJECT.md excepted, its own skills, roles, `THIS-PROJECT.md` files, scripts in `Brain/own/` and lessons.
+
 | Does it itself | Asks the owner first, with the numbers |
 |---|---|
 | Make a tool, hook or check faster or its output shorter, with the same verdict on the same input; repair a fault in it, with a test that failed first | Remove, skip or loosen a test, review, guard, budget or evidence requirement |
@@ -33,7 +35,7 @@ When both columns fit, the right one wins. PROJECT.md stays as the owner wrote i
 - Skills of plugins and connectors: a client lists the skill descriptions of everything that is switched on, in each session and each helper, and shortens them when the list grows too long. Compare that list with what the project uses, and name to the owner the plugins and connectors to switch off for this project. That is their decision.
 - `python Brain/tools/brain.py due` and `doctor`: do the retests that are due. `doctor` tells when the rules that every session loads grow too long.
 - [LESSONS.md](LESSONS.md): move what came back to a skill, rule or guard; remove what is no longer true.
-- `python Brain/tools/brain.py skill-report`: a skill where agents are often stopped needs a clearer description. A skill that nobody used in months can go.
+- `python Brain/tools/brain.py skill-report`: a skill where agents are often stopped needs a clearer description. A skill that nobody used in months can go; propose `skills_off` for one of the core.
 - In a project with code: `python Brain/tools/brain.py tests --audit`. Code without tests, tests without a subject and tests that are switched off become backlog items.
 - Rules that contradict each other or that agents do not follow. A rule that must always hold belongs in a guard: propose that.
 
@@ -51,11 +53,11 @@ Start from the last date under "News" in the log. Read only what is newer, for t
 | Subject | Where |
 |---|---|
 | Claude Code | https://code.claude.com/docs/en/changelog and https://code.claude.com/docs/en/costs |
-| Claude models and prices | https://platform.claude.com/docs/en/release-notes/overview and https://platform.claude.com/docs/en/about-claude/pricing (prices for `Brain/tools/prices.json`) |
+| Claude models and prices | https://platform.claude.com/docs/en/release-notes/overview and https://platform.claude.com/docs/en/about-claude/pricing (a new price goes in `Brain/own/prices.json`, in the form of `Brain/tools/prices.json`) |
 | Codex | https://learn.chatgpt.com/docs/changelog |
 | Gemini, Antigravity | https://aistudio.google.com/docs/changelog and https://antigravity.google/docs |
 | Advice for rules and agents | https://code.claude.com/docs/en/best-practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview and https://learn.chatgpt.com/docs/agent-configuration/agents-md |
-| Tools of this project | Add their release pages here |
+| Tools of this project | The release pages that [PROJECT.md](PROJECT.md) names |
 
 ## Report to the owner
 

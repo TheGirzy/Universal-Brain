@@ -210,7 +210,7 @@ def install(root, folder, commit_id, new, take=False):
     if joining or facts["taken"]:
         plan_join(root, new, joining + facts["taken"])
     return note(root, status="updated", version=new, was=short(old["version"]), committed=kept, joining=joining, joined=facts["joined"],
-                news=changes(folder, commit_id, old["version"], new), text="", refused="", told=False, at=time.time())
+                taken=facts["taken"], news=changes(folder, commit_id, old["version"], new), text="", refused="", told=False, at=time.time())
 
 
 def look(root, by_itself=False, only_look=False, take=False):
@@ -265,6 +265,9 @@ def notice(root):
         out += " The new files are not committed yet: commit them apart from your own work."
     if now.get("joining"):
         out += f" {len(now['joining'])} file(s) need joining by hand; an item for it is on the backlog."
+    if now.get("taken"):
+        out += (f" This project had changed {', '.join(now['taken'])}: the new version is in use, and the own one is in Brain/work/brain-update-{now['version']}/. "
+                "Say so to the owner; an item on the backlog compares them.")
     return out + news
 
 
@@ -292,11 +295,12 @@ def main(argv=None, root=ROOT):
     top.add_argument("--conflicts", action="store_true", help="put the new texts that wait for joining in Brain/.update again")
     top.add_argument("--take", action="store_true", help="when tools of this project clash with the new version: use the new ones, and keep yours in Brain/work")
     top.add_argument("--resolved", nargs="*", metavar="file", help="you joined these files (none: all that wait)")
+    top.add_argument("--original", nargs="*", metavar="file", help="put these files of the core back as they came (none: all that this project changed), and keep the own text in Brain/work/brain-own")
     a = top.parse_args(argv)
     try:
-        if a.conflicts or a.resolved is not None:
+        if a.conflicts or a.resolved is not None or a.original is not None:
             folder = again(root)
-            command = ["resolved", str(root), *(a.resolved or [])] if a.resolved is not None else ["update", str(root)]
+            command = ["original", str(root), *a.original] if a.original is not None else ["resolved", str(root), *(a.resolved or [])] if a.resolved is not None else ["update", str(root)]
             return subprocess.run([sys.executable, str(folder / "install.py"), *command], cwd=folder).returncode
         value = look(root, a.by_itself, a.check, a.take)
     except (Later, OSError, ValueError) as error:

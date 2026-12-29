@@ -29,7 +29,7 @@ GROUPS = [
             ("rules", "Change the rules", "Change a rule, guard or hook of the Brain."))
     ]),
     ("Staying current", [
-        ("auto_update", "choice", True, "New versions of the Brain", "Takes over tested versions. What this project changed or added stays, and a version that does not work here is taken back."),
+        ("auto_update", "choice", True, "New versions of the Brain", "Takes over tested versions. What this project changed or added stays, and a version that does not work here is taken back. While this is on, agents leave the core files of the Brain as they came and put own rules, skills and scripts in their own places."),
         ("update_commit", "switch", True, "Commit an update", "Commits only the files of the update, on this computer. It never pushes."),
         ("best_practices_days", "number", 30, "Look for best practices every … days", "Puts a short search on the backlog. 0 switches it off."),
     ]),

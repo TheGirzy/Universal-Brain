@@ -2,6 +2,14 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.8.0
+
+- The core of the Brain (the files that updates replace) is protected while `auto_update` is on: an edit or commit that changes it is refused, with the place where the change belongs. So an update always fits.
+- New places for what a project adds: `THIS-PROJECT.md` and `trigger.own.txt` beside a skill, `Brain/roles/this-project/` for roles, and `Brain/own/` for scripts. Agents read them together with the original, and they win.
+- An automatic update no longer stops on tools that a project changed: the new tool is used, and the own one is kept in `Brain/work/` with an item on the backlog.
+- The check whether a new version works here also holds on a busy computer: one slow part no longer switches it off, and it now tries an edit and a commit too.
+- A project that changed its core earlier gets one backlog item to move those changes. `brain.py update --original` puts the originals back and keeps the own texts.
+
 ## 1.7.0
 
 - Live backlog: two items that got the same number on two computers are both kept, also after a pull, a merge or a switch to another branch, and also when one of them is closed already. A rebuilt live backlog keeps the claims and closed items. A commit looks first at what other computers claimed a moment ago.

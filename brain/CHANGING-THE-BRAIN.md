@@ -30,11 +30,18 @@ If the advice conflicts with a rule of the owner, that rule stays until the owne
 
 | It is | Put it in |
 |---|---|
-| A wish or fact of the owner about this project | [PROJECT.md](PROJECT.md) |
-| Something every task needs | [RULES.md](RULES.md), as short as possible |
-| Steps or knowledge for one kind of work | A skill |
-| Something that must always hold and a script can check | A guard, hook or test. Preferred over more text; the rule then needs one line |
+| A wish, fact or rule of this project that every task needs | [PROJECT.md](PROJECT.md), as short as possible. It wins over RULES.md |
+| Steps or knowledge for one kind of work | An own skill, `Brain/skills/<own name>/` |
+| Something that a skill or role of the core should do differently here | `THIS-PROJECT.md` in the folder of that skill, or `Brain/roles/this-project/<role>.md`. Agents read it right after the original, and it wins |
+| More tools, files, commands or words that must lead to a skill of the core | `trigger.own.txt` in the folder of that skill, with the same lines as `trigger.txt` |
+| A skill of the core that does not fit here at all | `skills_off` in `project.json` |
+| Something that must always hold and a script can check | A setting of a guard ([SETTINGS.md](SETTINGS.md)), or an own script in `Brain/own/` that `checks` in `project.json` runs, at each commit with `on_commit`. Preferred over more text; the rule then needs one line |
 | Something that an agent finds by itself in the project | Nowhere |
+
+**The core stays as it came.** The core is every file that `Brain/.installed.json` lists, and all of `Brain/tools/`. Updates replace these files, and a change of the project in one of them is what makes an update hard to join. That is why edits and commits of them are refused as long as `auto_update` is on. The places above are never touched by an update.
+
+- **A fault in the core:** tell the owner what goes wrong and how to repeat it, so that it is repaired in the Universal Brain and comes back to every project with an update. Until then, use a setting or an own script.
+- **A project that must change the core itself:** the owner sets `auto_update` to `false`, which opens it, and joins new versions by hand from then on. The better way is an own fork as `update_from`.
 
 ## 4. Write
 

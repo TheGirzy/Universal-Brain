@@ -20,7 +20,7 @@ case "$input" in
                 case "$call" in *'"content'*|*'"code"'*|*'"text"'*|*'"new'*|*'"replacement"'*|*'"source"'*|*'"edits"'*) hit=1 ;; esac ;;
             esac ;;
         esac
-        for file in "$dir"/../skills/*/trigger.txt; do
+        for file in "$dir"/../skills/*/trigger.txt "$dir"/../skills/*/trigger.own.txt; do
           [ -f "$file" ] || continue
           while IFS=';' read -r kind word rest || [ -n "$kind" ]; do
             [ -n "$word" ] || continue

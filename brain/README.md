@@ -32,9 +32,10 @@ The one place where any agent, of any company or model, finds how to work here. 
 | Path | Content | Who changes it |
 |---|---|---|
 | `PROJECT.md`, `project.json` | The project, the owner's rules, settings of the tools | The owner, or an agent on the owner's request |
-| `skills/`, `roles/` | How to do one kind of work; who does it | [CHANGING-THE-BRAIN.md](CHANGING-THE-BRAIN.md) |
+| `own/` | Scripts of this project for the Brain, such as an own check | An agent, as a rule change |
+| `skills/`, `roles/` | How to do one kind of work; who does it. `THIS-PROJECT.md` in a skill and `roles/this-project/` hold what is different here | [CHANGING-THE-BRAIN.md](CHANGING-THE-BRAIN.md) |
 | `work/<task-id>/` | Spec, state, evidence and review of a task | The agent that holds the task |
-| `tools/` | `brain.py` and the hooks. `python Brain/tools/brain.py -h` lists the commands | As a rule change |
+| `tools/` | `brain.py` and the hooks. `python Brain/tools/brain.py -h` lists the commands | Only updates |
 | `.state/` | Claims, code map and session data of this computer, not in Git. The backlog and claims are shared live through the Git reference `refs/brain/live` | The tools only |
 
 Each document has one place, and the others link to it.

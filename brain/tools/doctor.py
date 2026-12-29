@@ -7,6 +7,7 @@ from pathlib import Path
 
 import affected
 import comment_guard
+import core_guard
 import cover_guard
 import dup_guard
 import env_log
@@ -47,9 +48,14 @@ def wording(root):
 def weight(root):
     names = ("AGENTS.md", "CLAUDE.md", "Brain/RULES.md", "Brain/PROJECT.md")
     sizes = {n: len((root / n).read_text(encoding="utf-8", errors="replace")) for n in names if (root / n).is_file()}
-    total, general = sum(sizes.values()), read_json(root / "Brain/.installed.json", {}).get("files", {})
+    total, general = sum(sizes.values()), core_guard.files(root)
     own = [p.parent for p in sorted((root / "Brain/skills").glob("*/SKILL.md")) if p.relative_to(root).as_posix() not in general]
     found = [f"Skill {p.name} is of this project and has no trigger.txt, so nothing chooses it or asks for it: add its words (Brain/CHANGING-THE-BRAIN.md, step 4)" for p in own if not (p / "trigger.txt").is_file()]
+    found += core_guard.unread(root)
+    core = core_guard.changed(root)
+    if core:
+        found.append(f"This project changed or added {len(core)} file(s) in the core that updates replace: {', '.join(core[:5])}{' ...' if len(core) > 5 else ''}. "
+                     "Move the own text to its own place (Brain/skills/grow-the-brain/SKILL.md, section Core and own)")
     if total <= LOADED:
         return found
     return [*found, f"Every session loads {total:,} characters of rules, about {total // 4:,} tokens ({', '.join(f'{n} {s:,}' for n, s in sizes.items())}). "
@@ -58,7 +64,7 @@ def weight(root):
 
 def rule_files(root):
     brain = root / "Brain"
-    return [brain / "RULES.md", *sorted((brain / "skills").rglob("*.md")), *sorted((brain / "roles").glob("*.md"))]
+    return [brain / "RULES.md", *sorted((brain / "skills").rglob("*.md")), *sorted((brain / "roles").rglob("*.md"))]
 
 
 def run_checks(root, only_commit=False):
@@ -97,6 +103,7 @@ def pre_commit(root):
         found.append("new copy of code or of a file: use or extend the existing one (Brain/RULES.md rule 10)")
     if guards.get("tests", False) and not git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
         found += cover_guard.untested(root)
+    found += core_guard.staged(root)
     found += project_guard.problems(root)
     found += project_guard.settings(root)
     tests = not found and config(root).get("tests", {}).get("on_commit")

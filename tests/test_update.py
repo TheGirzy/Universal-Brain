@@ -53,7 +53,7 @@ class Update(Project):
         self.add("Our item")
         self.good("sync")
         self.git("add", "-A")
-        self.git("commit", "-qm", "ours")
+        self.git("commit", "-qnm", "ours")
         self.put("src/a.py", "a = 2\n")
         self.git("add", "src/a.py")
         self.put("src/b.py", "b = 2\n")
@@ -112,7 +112,7 @@ class Update(Project):
 
     def test_the_same_lines_give_one_item_and_can_be_joined(self):
         self.put("Brain/OPTIMIZATION.md", "Ours.\n")
-        self.git("commit", "-qam", "ours")
+        self.git("commit", "-qnam", "ours")
         self.release("99.0.0", OPTIMIZATION=lambda t: "Theirs.\n")
         self.assertIn("OPTIMIZATION", self.good("update"))
         self.assertEqual(self.text("Brain/OPTIMIZATION.md"), "Ours.\n")
@@ -124,7 +124,86 @@ class Update(Project):
         self.good("update", "--resolved")
         self.assertFalse((self.root / "Brain/.update").exists())
 
+    def test_own_changes_of_tools_never_stop_an_automatic_update(self):
+        ours = self.text("Brain/tools/recall.py").replace("COMMITS = 3000", "COMMITS = 5")
+        self.put("Brain/tools/recall.py", ours)
+        self.put("Brain/own/check.py", "a = 1\n")
+        self.git("add", "-A")
+        self.git("commit", "-qnm", "ours")
+        self.put("brain/tools/recall.py", self.text("brain/tools/recall.py", self.home).replace("COMMITS = 3000", "COMMITS = 4000"), self.home)
+        self.release("99.0.0")
+        self.assertIn("99.0.0", self.good("update", "--by-itself"))
+        self.assertIn("COMMITS = 4000", self.text("Brain/tools/recall.py"))
+        self.assertEqual(self.text("Brain/work/brain-update-99.0.0/tools/recall.py"), ours)
+        self.assertEqual(self.text("Brain/BACKLOG.md").count("Join the Brain update 99.0.0"), 1)
+        self.assertTrue((self.root / "Brain/own/check.py").is_file())
+        self.assertIn("recall.py", self.prompt())
+        self.assertEqual(self.git("status", "--porcelain", "--", "Brain/tools"), "")
+
+    def test_a_joined_tool_that_does_not_start_is_replaced_by_the_new_one(self):
+        self.put("Brain/tools/setup.py", self.text("Brain/tools/setup.py") + "\n\nimport common\nWORDS = common.safe_name\n")
+        self.git("commit", "-qnam", "ours")
+        for path in sorted((self.home / "brain/tools").glob("*.py")):
+            path.write_text(path.read_text(encoding="utf-8").replace("safe_name", "clean_name"), encoding="utf-8", newline="\n")
+        self.release("99.0.0")
+        self.assertIn("99.0.0", self.good("update", "--by-itself"))
+        self.assertNotIn("WORDS", self.text("Brain/tools/setup.py"))
+        self.assertIn("WORDS", self.text("Brain/work/brain-update-99.0.0/tools/setup.py"))
+        self.good("doctor")
+
+    def test_after_an_interrupted_update_nothing_is_committed_by_halves(self):
+        self.put("Brain/RULES.md", self.text("Brain/RULES.md") + "\nOur rule.\n")
+        self.git("commit", "-qnam", "ours")
+        self.release("99.0.0", RULES=lambda t: t.replace("# Agent rules", "# New rules", 1), README=lambda t: t + "\nNew.\n")
+        self.put("Brain/README.md", self.text("brain/README.md", self.home))
+        self.good("update")
+        self.assertIn("Brain/.installed.json", self.git("status", "--porcelain"))
+        self.assertIs(json.loads(self.text("Brain/.state/update.json"))["committed"], False)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "the update")
+
+    def test_a_joined_guard_that_breaks_only_at_an_edit_or_commit_is_replaced(self):
+        path = "Brain/tools/comment_guard.py"
+        self.put(path, self.text(path).replace("def engine_scripts(payload):\n", "def engine_scripts(payload):\n    import common\n    common.safe_name\n", 1))
+        cover = "Brain/tools/cover_guard.py"
+        self.put(cover, self.text(cover).replace("def untested(root):\n", "def untested(root):\n    import common\n    common.safe_name\n", 1))
+        self.assertIn("common.safe_name", self.text(path))
+        self.assertIn("common.safe_name", self.text(cover))
+        self.git("commit", "-qnam", "ours")
+        for file in sorted((self.home / "brain/tools").glob("*.py")):
+            file.write_text(file.read_text(encoding="utf-8").replace("safe_name", "clean_name"), encoding="utf-8", newline="\n")
+        for name in (path, cover):
+            self.put(name.replace("Brain", "brain"), self.text(name.replace("Brain", "brain"), self.home) + "\n\nNEW = 1\n", self.home)
+        self.release("99.0.0")
+        self.assertIn("99.0.0", self.good("update", "--by-itself"))
+        for name in (path, cover):
+            self.assertNotIn("common.safe_name", self.text(name))
+
+    def test_the_originals_come_back_while_another_file_waits_for_joining(self):
+        old = self.text("Brain/README.md")
+        self.put("Brain/OPTIMIZATION.md", "Ours.\n")
+        self.put("Brain/README.md", old + "\nOurs.\n")
+        self.git("commit", "-qnam", "ours")
+        self.release("99.0.0", OPTIMIZATION=lambda t: "Theirs.\n")
+        self.good("update")
+        shutil.rmtree(self.root / "Brain/.update")
+        self.assertIn("OPTIMIZATION.md", self.good("update", "--original"))
+        self.assertEqual(self.text("Brain/README.md"), old)
+        self.assertEqual(self.text("Brain/OPTIMIZATION.md"), "Ours.\n")
+
+    def test_the_original_of_a_core_file_comes_back_and_the_own_text_is_kept(self):
+        old = self.text("Brain/RULES.md")
+        self.put("Brain/RULES.md", old + "\nOur rule.\n")
+        self.git("commit", "-qnam", "ours")
+        self.good("update", "--original", "Brain/RULES.md")
+        self.assertEqual(self.text("Brain/RULES.md"), old)
+        self.assertIn("Our rule.", self.text("Brain/work/brain-own/RULES.md"))
+        self.assertIn("is not", self.bad("update", "--original", "Brain/PROJECT.md"))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "moved")
+
     def test_own_tools_that_clash_are_named_and_can_be_kept_aside(self):
+        self.settings(auto_update=False)
         ours = self.text("Brain/tools/recall.py").replace("COMMITS = 3000", "COMMITS = 5")
         self.put("Brain/tools/recall.py", ours)
         self.git("commit", "-qam", "ours")
@@ -146,6 +225,7 @@ class Update(Project):
         self.good("doctor")
 
     def test_a_tool_that_clashes_stops_the_update_even_when_the_mix_starts(self):
+        self.settings(auto_update=False)
         self.put("Brain/tools/recall.py", self.text("Brain/tools/recall.py").replace("COMMITS = 3000", "COMMITS = 5"))
         self.put("Brain/.update/waits.md", "from an earlier update\n")
         self.git("add", "-Af")

@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import json
 import re
 import sys
@@ -8,9 +9,20 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-ROOT = Path(__file__).resolve().parents[2]
+from common import ROOT, read_json
+
 HOME = Path.home()
-PRICES = json.loads((Path(__file__).resolve().parent / "prices.json").read_text(encoding="utf-8"))
+OWN_PRICES = "Brain/own/prices.json"
+
+
+def price_list():
+    found = json.loads((Path(__file__).resolve().parent / "prices.json").read_text(encoding="utf-8"))
+    with contextlib.suppress(ValueError):
+        found.update({name: rate for name, rate in read_json(ROOT / OWN_PRICES, {}).items() if isinstance(rate, dict)})
+    return found
+
+
+PRICES = price_list()
 DAY = 86400
 WAIT_LIMIT = 6 * 3600
 CACHE_LIFE = 3600
@@ -256,7 +268,7 @@ def render(now, old, days, top, note):
     if note:
         out.append(note)
     if now.unpriced:
-        out.append(f"No price for: {', '.join(sorted(now.unpriced))}. Add it to Brain/tools/prices.json; until then it counts as 0.")
+        out.append(f"No price for: {', '.join(sorted(now.unpriced))}. Add it to {OWN_PRICES}, in the form of Brain/tools/prices.json; until then it counts as 0.")
     head = ["", "Cost", "Share", "Runs", "Requests", "Mean context", "Peak", "Compactions"]
     out += table("By kind of token", ["Kind", "Cost", "Share"],
                  [[k, f"{v:.2f}", share(v, total)] for k, v in now.kinds.most_common()])

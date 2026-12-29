@@ -4,7 +4,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from common import paths_of
+from common import paths_of, reading
 
 KEEP_DAYS = 14
 SHELLS = ("Bash", "PowerShell")
@@ -13,15 +13,26 @@ READERS = ("Read", *SHELLS)
 SKILL_FILE = re.compile(r"\bBrain/+skills/+([\w-]+)/+SKILL\.md")
 
 
-def rules_of(root):
+def lines_of(root):
     found, off = [], paths_of(root, "skills_off")
-    for path in sorted((Path(root) / "Brain/skills").glob("*/trigger.txt")):
+    for path in sorted((Path(root) / "Brain/skills").glob("*/trigger*.txt")):
         if path.parent.name in off:
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
-                found.append((path.parent.name, *[part.strip() for part in (line.split(";", 2) + ["", ""])[:3]]))
+                found.append((path, *[part.strip() for part in (line.split(";", 2) + ["", ""])[:3]]))
     return found
+
+
+def usable(pattern):
+    try:
+        return bool(re.compile(pattern))
+    except re.error:
+        return False
+
+
+def rules_of(root):
+    return [(path.parent.name, *rest) for path, *rest in lines_of(root) if usable(rest[2])]
 
 
 def needed(payload, rules):
@@ -89,27 +100,30 @@ def missing_skill(payload, root, state):
         mark(state, session, agent, skill, "missed" if skill in missing else "read")
     if not missing:
         return None
-    files = " and ".join(f"Brain/skills/{s}/SKILL.md" for s in missing)
+    files = " and ".join(path for s in missing for path in reading(root, "skills", s))
     return f"You have not read the skill for this work yet. Read {files} in full, then do this action again in line with it. This check stops you only once."
 
 
 def problems(root):
     found, names = [], {p.parent.name for p in (Path(root) / "Brain/skills").glob("*/SKILL.md")}
-    for skill, kind, word, pattern in rules_of(root):
+    for source, kind, word, pattern in lines_of(root):
+        skill, at = source.parent.name, source.name
+        if source.name != "trigger.txt" and skill not in names:
+            continue
         if skill not in names:
-            found.append(f"{skill}: trigger.txt without a SKILL.md")
+            found.append(f"{skill}: {at} without a SKILL.md")
         elif kind == "none":
             if not pattern:
-                found.append(f"{skill}: `none` in trigger.txt needs a reason: none;;<reason>")
+                found.append(f"{skill}: `none` in {at} needs a reason: none;;<reason>")
         elif kind not in ("tool", "file", "command", "task"):
-            found.append(f"{skill}: unknown kind {kind} in trigger.txt; use tool, file, command, task or none")
+            found.append(f"{skill}: unknown kind {kind} in {at}; use tool, file, command, task or none")
         elif not pattern or not word and kind != "task":
-            found.append(f"{skill}: a line of trigger.txt is `kind;word;pattern`")
+            found.append(f"{skill}: a line of {at} is `kind;word;pattern`")
         else:
             try:
                 re.compile(pattern)
             except re.error as error:
-                found.append(f"{skill}: faulty pattern, {error}")
+                found.append(f"{skill}: faulty pattern in {at}, {error}")
     return found
 
 

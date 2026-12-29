@@ -253,20 +253,41 @@ def joined(mine, base, theirs):
     return done.stdout if done.returncode == 0 else None
 
 
-def works(root):
+PROBE_CALLS = [{"tool_name": "Write", "tool_input": {"file_path": "src/probe.py", "content": "def probe():\n    return 1\n"}},
+               {"tool_name": "mcp__engine__create_script", "tool_input": {"path": "src/probe.py", "contents": "def probe():\n    return 1\n"}},
+               {"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}]
+
+
+def put_probe(copy, env):
+    (copy / "src").mkdir(exist_ok=True)
+    (copy / "src/probe.py").write_text("def probe():\n    return 1\n", encoding="utf-8")
+    for args in (("init", "-q"), ("add", "-A")):
+        subprocess.run(["git", *args], cwd=copy, capture_output=True, env=env)
+
+
+def faults(root, known=None):
+    found = {}
     probes = [(["hook.py", "claude"], json.dumps({"hook_event_name": event, "session_id": "brain-update", "source": "startup", "prompt": "x"})) for event in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop")]
+    probes += [(["hook.py", "claude"], json.dumps({"hook_event_name": "PreToolUse", "session_id": "brain-update", "transcript_path": "none.jsonl", **call})) for call in PROBE_CALLS]
     env = {**{k: v for k, v in HOME_GIT.items() if not k.startswith("CLAUDE")}, "BRAIN_QUIET": "1", "PYTHONDONTWRITEBYTECODE": "1"}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         copy = Path(folder)
         shutil.copytree(root / "Brain", copy / "Brain", ignore=shutil.ignore_patterns(".state", ".update", "__pycache__"))
-        for args, given in ((["brain.py", "doctor"], ""), (["brain.py", "active"], ""), (["brain.py", "map"], ""), *probes):
+        facts = {k: v for k, v in load(copy / "Brain/project.json", "a settings file").items() if k not in ("checks", "tests", "needs")}
+        facts["guards"] = dict.fromkeys(("claims", "comments", "duplicates", "skills", "tests"), True)
+        (copy / "Brain/project.json").write_text(json.dumps(facts), encoding="utf-8")
+        put_probe(copy, env)
+        for args, given in ((["brain.py", "doctor"], ""), (["brain.py", "active"], ""), (["brain.py", "map"], ""), *probes, (["brain.py", "pre-commit"], "")):
             try:
                 done = subprocess.run([sys.executable, str(copy / "Brain/tools" / args[0]), *args[1:]], cwd=copy, input=given, capture_output=True, encoding="utf-8", errors="replace", env=env, timeout=PATIENCE)
+                fault = done.stderr.strip().splitlines()[-1] if any(sign in done.stderr for sign in ("Traceback", "brain hook skipped", "SyntaxError")) else ""
             except subprocess.TimeoutExpired:
-                return f"{' '.join(args)} gives no answer"
-            if "Traceback" in done.stderr or "brain hook skipped" in done.stderr or "SyntaxError" in done.stderr:
-                return (done.stderr.strip().splitlines() or ["it does not start"])[-1]
-    return ""
+                fault = f"{' '.join(args)} gives no answer"
+            if fault and (*args, given) not in (known or {}):
+                found[(*args, given)] = fault
+                if known is not None:
+                    break
+    return found
 
 
 def brain(root, *args):
@@ -284,10 +305,10 @@ def own_versions():
     return f"Brain/work/brain-update-{(HOME / 'VERSION').read_text(encoding='utf-8').strip()}"
 
 
-def aside(root, name, data):
+def aside(root, name, data, folder=None):
     turn, inner = 1, Path(name).relative_to("Brain")
     while True:
-        path = root / (own_versions() + (f"-{turn}" if turn > 1 else "")) / inner
+        path = root / ((folder or own_versions()) + (f"-{turn}" if turn > 1 else "")) / inner
         if not path.is_file() or path.read_bytes() == data:
             return put(path, data)
         turn += 1
@@ -383,7 +404,7 @@ def adopt(a):
     print(f"\nThe old Brain is in {OLD}, unchanged. {MOVE} lists its {len(lines)} files; each one needs a place or a reason.")
 
 
-def renew(root, names, old, take=False):
+def renew(root, names, old, take=""):
     files, seeds = contents(names)
     known, result = dict(old["files"]), {"new": [], "updated": [], "joined": [], "kept": [], "conflict": [], "taken": [], "removed": []}
     prepared = clients(root)
@@ -402,6 +423,12 @@ def renew(root, names, old, take=False):
             put(path, data)
             known[name] = fresh
             result["updated"].append(name)
+        elif take == "all" and name.startswith(TOOLS):
+            if now is not None:
+                aside(root, name, path.read_bytes())
+            put(path, data)
+            known[name] = fresh
+            result["taken"].append(name)
         elif before == fresh:
             result["kept"].append(name)
         elif now is None:
@@ -457,25 +484,42 @@ def new_guards(root, names):
         dump(path, value)
 
 
+def renewed(root, names, old, take, before):
+    result = renew(root, with_needed(names), old, take)
+    clash = [n for n in result["conflict"] if n.startswith(TOOLS)]
+    fault = "the tools of the Brain only work together as one version" if clash else ""
+    if not clash:
+        new_guards(root, names)
+        fault = next(iter(faults(root, before).values()), "")
+    return result, clash, fault
+
+
+def taken_back(root):
+    kept = JOURNAL.restore()
+    JOURNAL.clear()
+    JOURNAL.wrote.clear()
+    brain(root, "sync")
+    return f"; changed meanwhile and left as they are: {', '.join(p.relative_to(root).as_posix() for p in kept)}" if kept else ""
+
+
 def update(a):
     root = project(a.project)
     old = current(root)
     print(f"{old['version']} -> {version()}")
     names = [n for n in old["packs"] if (PACKS / n / "pack.json").is_file()]
-    worked, clash = not works(root), []
+    follows = a.take or load(root / "Brain/project.json", "a settings file").get("auto_update", True) is not False
+    before, clash = faults(root), []
     try:
-        result = renew(root, with_needed(names), old, a.take)
-        clash = [n for n in result["conflict"] if n.startswith(TOOLS)]
-        if clash:
-            raise Broken("the tools of the Brain only work together as one version")
-        new_guards(root, names)
-        fault = works(root) if worked else ""
+        result, clash, fault = renewed(root, names, old, "clash" if follows else "", before)
+        if fault and follows and any(n.startswith(TOOLS) for n in result["joined"] + result["kept"]):
+            left = taken_back(root)
+            if left:
+                raise Broken(fault + left)
+            result, clash, fault = renewed(root, names, old, "all", before)
         if fault:
             raise Broken(fault)
     except BaseException as error:
-        kept = JOURNAL.restore()
-        brain(root, "sync")
-        why = f"{error}" + (f"; changed meanwhile and left as they are: {', '.join(p.relative_to(root).as_posix() for p in kept)}" if kept else "")
+        why = f"{error}" + taken_back(root)
         if a.report and clash:
             Path(a.report).write_text(json.dumps({"clash": clash}), encoding="utf-8")
         if clash:
@@ -483,7 +527,35 @@ def update(a):
         raise Broken(why) if isinstance(error, (Broken, subprocess.TimeoutExpired)) else error
     if a.report:
         changed = [p.relative_to(root).as_posix() for p, data in JOURNAL.items() if (p.read_bytes() if p.is_file() else None) != data]
+        now = load(root / MANIFEST, "the list of files")["files"]
+        changed = sorted({*changed, *(n for n in {*now, *old["files"]} if now.get(n) != old["files"].get(n))})
+        if tuple(map(int, re.match(r"[\d.]+", old["version"])[0].strip(".").split("."))) < (1, 8):
+            result["conflict"], result["taken"] = result["conflict"] + result["taken"], []
         Path(a.report).write_text(json.dumps({"from": old["version"], "to": version(), "changed": changed, **result}), encoding="utf-8")
+
+
+def original(a):
+    root = project(a.project)
+    old, (files, _) = installed(root), contents(installed(root)["packs"])
+    ours = [n for n in files if (root / n).is_file() and digest((root / n).read_bytes()) != digest(files[n]) and not (root / NEWS / Path(n).relative_to("Brain")).is_file()]
+    if old["version"].split(" ")[0] != version().split(" ")[0]:
+        raise Refused(f"this folder holds {version()} and the project has {old['version']}; update the project first")
+    waiting = [n for n in files if (root / NEWS / Path(n).relative_to("Brain")).is_file() or n in ours and old["files"].get(n) != digest(files[n])]
+    for name in a.files:
+        if name not in files:
+            raise Refused(f"{name} is not part of the core, so there is no original of it")
+        if name in waiting:
+            raise Refused(f"{name} waits for joining; do that first (update --conflicts, then --resolved)")
+    names = a.files or [n for n in ours if n not in waiting]
+    for name in names:
+        path = root / name
+        if path.is_file():
+            aside(root, name, path.read_bytes(), "Brain/work/brain-own")
+        put(path, files[name])
+    print(brain(root, "sync"))
+    print(f"{len(names)} file(s) are as they came. The own texts are in Brain/work/brain-own")
+    if waiting:
+        print(f"Still waiting for joining (update --conflicts, then --resolved): {', '.join(waiting)}")
 
 
 def add_pack(a):
@@ -525,7 +597,7 @@ def learned(a):
         if name in old["files"]:
             if digest(path.read_bytes()) != old["files"][name]:
                 changed.append(name)
-        elif inside in ("skills", "roles", "tools") and not name.endswith("skills/INDEX.md"):
+        elif inside in ("skills", "roles", "tools", "own") and not name.endswith("skills/INDEX.md"):
             own.append(name)
     lessons = [line for line in (root / "Brain/LESSONS.md").read_text(encoding="utf-8").splitlines() if re.match(r"\| \d{4}", line)] \
         if (root / "Brain/LESSONS.md").is_file() else []
@@ -566,13 +638,16 @@ def main(argv=None):
     p = sub.add_parser("resolved", help="after an update: you joined these files yourself")
     p.add_argument("project")
     p.add_argument("files", nargs="*")
+    p = sub.add_parser("original", help="put files of the core back as they came, and keep the own text aside")
+    p.add_argument("project")
+    p.add_argument("files", nargs="*")
     p = sub.add_parser("learned", help="what a project added or changed, to take back")
     p.add_argument("project")
     p = sub.add_parser("packs", help="list the packs")
     p.add_argument("project", nargs="?")
     a = top.parse_args(argv)
     try:
-        {"init": init, "adopt": adopt, "update": update, "add-pack": add_pack, "resolved": resolved, "learned": learned, "packs": packs}[a.command](a)
+        {"init": init, "adopt": adopt, "update": update, "add-pack": add_pack, "resolved": resolved, "original": original, "learned": learned, "packs": packs}[a.command](a)
         return 0
     except Refused as error:
         print(error, file=sys.stderr)

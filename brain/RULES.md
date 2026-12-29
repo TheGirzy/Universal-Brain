@@ -46,6 +46,7 @@ Other documents cite these numbers: each rule keeps its number, and a new rule g
 
 - The owner corrects you, a check catches a mistake that another agent could repeat, or you find out something about this project that cost you time: write one line in [LESSONS.md](LESSONS.md). The second time it becomes a rule, skill or guard: [grow-the-brain](skills/grow-the-brain/SKILL.md).
 - A decision of the owner that also holds for later work goes in [decisions/DECISIONS.md](decisions/DECISIONS.md).
+- The files that came with the Brain are its core: updates replace them, so here they stay as they came. What this project adds has its own place, and wins: [CHANGING-THE-BRAIN.md](CHANGING-THE-BRAIN.md), step 3.
 - A new or changed rule, guard or hook needs the owner's approval; a request of the owner is that approval. Steps: [CHANGING-THE-BRAIN.md](CHANGING-THE-BRAIN.md). Changes reach running sessions with hooks as a diff [W10].
 
 ## Long sessions

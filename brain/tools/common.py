@@ -90,6 +90,11 @@ def paths_of(root, name):
     return [entry for entry in found if isinstance(entry, str) and entry.strip()] if isinstance(found, list) else []
 
 
+def reading(root, kind, name):
+    own = f"Brain/skills/{name}/THIS-PROJECT.md" if kind == "skills" else f"Brain/roles/this-project/{name}.md"
+    return [f"Brain/skills/{name}/SKILL.md" if kind == "skills" else f"Brain/roles/{name}.md", *([own] if (Path(root) / own).is_file() else [])]
+
+
 def read_json(path, default):
     try:
         found = json.loads(Path(path).read_text(encoding="utf-8"))

@@ -8,6 +8,7 @@ import autonomy
 import brain_sync
 import chat_images
 import comment_guard
+import core_guard
 import hub
 import session as sessions
 import share
@@ -58,6 +59,9 @@ def before_tool(payload, root, state):
         return None
     guards = guards_of(root)
     paths = edited(payload) if tool in EDITS else [path for path, _ in comment_guard.engine_scripts(payload)]
+    core = core_guard.refusal(root, paths)
+    if core:
+        return core
     if paths and guards.get("claims", True):
         live = share.Share(root, session=session, patience=share.QUICK)
         live.refresh(LIVE_EDIT, told=False)

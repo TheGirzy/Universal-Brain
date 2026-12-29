@@ -55,11 +55,21 @@ When the owner asks to divide work: split it so that no two items need the same 
 
 The Brain updates itself from its source, and joins changes on different lines. When this project and the new version changed the same lines, the text of the project stays and an item "Join the Brain update" is on the backlog.
 
+The way that needs the least work later is to give your own text its own place (Core and own, below) and take the new text as it is.
+
 1. `python Brain/tools/brain.py update --conflicts` puts the new texts in `Brain/.update/`, at the same path.
 2. For each: keep what the project decided, and take over what is new or repaired. When they contradict each other, the project wins; name the difference to the owner.
-3. `python Brain/tools/brain.py update --resolved`, then `sync`, `doctor`, and commit.
+3. `sync` and `doctor`, and repair what they name. Then `python Brain/tools/brain.py update --resolved`, which closes these files again, and commit everything together.
 
-Tools of the Brain only work together as one version. When a tool that this project changed clashes with the new one, the whole update is taken back. Then `update --take` brings the new tools and keeps those of the project in `Brain/work/brain-update-<version>/`. Compare them: most differences are in the new version already or fit in a setting ([SETTINGS.md](../../SETTINGS.md)). Put back what is left, run the project's tests for it, and tell the owner what could go into the Universal Brain, so that the next update is smooth.
+Tools of the Brain only work together as one version. When a tool that this project changed clashes with the new one, the new one is used and the one of the project is kept in `Brain/work/brain-update-<version>/`. Compare them: most differences are in the new version already, or fit in a setting ([SETTINGS.md](../../SETTINGS.md)) or an own script in `Brain/own/`. Tell the owner what is left, so that it can go into the Universal Brain. (With `auto_update` on `false`, an update that clashes is taken back, and `update --take` does the same as above.)
+
+## Core and own
+
+The item "Move own changes out of the core of the Brain" means that this project changed files that updates replace, from before the core was protected. `python Brain/tools/brain.py doctor` names them. The updates keep working meanwhile; moving the changes makes that no text ever has to be joined again.
+
+1. `python Brain/tools/brain.py update --original` puts all of them back as they came, and the texts of the project in `Brain/work/brain-own/`. Add file names to do only those.
+2. Compare each pair. What the original says too can go. What is left goes to its place in [CHANGING-THE-BRAIN.md](../../CHANGING-THE-BRAIN.md), step 3: for a skill `THIS-PROJECT.md` and `trigger.own.txt` beside it, for a role `Brain/roles/this-project/<role>.md`, for a rule [PROJECT.md](../../PROJECT.md), for a script `Brain/own/`. An own script that `doctor` names in `Brain/tools/` moves there too, with the places that call it.
+3. `sync`, `doctor`, and commit. Let a reviewer check that every rule and fact of the project is still there.
 
 ## A new agent or model joins
 
