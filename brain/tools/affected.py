@@ -57,12 +57,15 @@ def signature(root, command):
 
 
 def run(root, paths, only_list=False):
+    import cover_guard
     the_map = code_map.Map(root)
     found = tests_for(the_map, paths)
     unknown = [p for p in paths if p not in the_map.files and not p.startswith(("Brain/", ".claude/", ".agents/", ".codex/")) and not p.endswith(".md")]
     print("Tests that these changes can affect: " + (", ".join(found) or "none found"))
     if not found and any(p in the_map.files for p in paths):
         print("Warning: code changed without a test that the map can find. Choose or write one.")
+    for text in cover_guard.stale(root, paths, the_map):
+        print(f"Out of date: {text}. Change the test, or remove it with its subject.")
     if unknown:
         print("Outside the map, choose their tests yourself: " + ", ".join(unknown[:10]))
     command = config(root).get("tests", {}).get("command")
@@ -89,7 +92,12 @@ def main(argv=None, root=ROOT):
     top = argparse.ArgumentParser(prog="brain.py tests", description="The tests that your changes can affect")
     top.add_argument("paths", nargs="*", help="changed files; default: everything that differs from the last commit")
     top.add_argument("--list", action="store_true", help="only name them")
+    top.add_argument("--audit", action="store_true", help="look at the whole project: code without tests, tests without a subject, pipeline")
     a = top.parse_args(argv)
+    if a.audit:
+        import cover_guard
+        print(cover_guard.report(root))
+        return 0
     return run(root, named(root, a.paths) or changed(root), a.list)
 
 

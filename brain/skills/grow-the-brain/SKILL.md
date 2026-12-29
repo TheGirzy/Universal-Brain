@@ -17,7 +17,8 @@ About fifteen minutes, one time, by one agent. Claim it: `add --type research --
    - `watch`: tools whose new version matters, `{"name": "Godot", "file": "project.godot", "pattern": "config/features=.*?\"(\\d+\\.\\d+)"}`, or a list in a JSON file, `{"name": "Package", "file": "package.json", "path": ["dependencies"]}`.
    - `tests`: `{"command": "python -m pytest {files}"}` lets `brain.py tests` run only the tests that a change can affect.
    - `needs`: what a computer must have to work here, so that a second computer hears what is missing.
-   - `guards`: `claims` (files of others), `skills` (read the skill first), `comments` (scripts consist solely of code), `duplicates` (finds new copies of code or files).
+   - `guards`: `claims` (files of others), `skills` (read the skill first), `comments` (scripts consist solely of code), `duplicates` (finds new copies of code or files), `tests` (new code comes with a test).
+   - A project with code: run `python Brain/tools/brain.py tests --audit`. No pipeline while the project has a remote: give your advice on one (skill delivery-pipeline of the pack `coding`). For a game that is often only checks without the engine.
 4. **Skills.** Are the packs right for this project? The owner adds one with the installer of the Universal Brain (`add-pack`). Keep only the skills that belong here.
 5. **Starting backlog.** Add what you found that is open, broken or missing, as proposals.
 6. Change the status line to `Setup status: READY (date)`, run `doctor`, and tell the owner in a few lines what the Brain now knows and what is still UNSET.
@@ -49,6 +50,14 @@ Example of the growth: "the model looks stiff" (lesson) → twice (rule: compare
 ## Divide the work
 
 When the owner asks to divide work: split it so that no two items need the same files, and record which one must come first with `--after`. One item is one result that can be checked by itself and fits in one session; write how to see that it is ready with `--done-when`. Start with three to five agents: more of them cost more to keep apart than they win. For each item, `add` or `assign` it with `--to` the agent that fits (table Agents in PROJECT.md) and `--skills` the skills to read. Judge an agent by results here (reviews, [tests/MODEL-RESULTS.md](../../tests/MODEL-RESULTS.md)); its name says little. A review goes to another agent than the maker.
+
+## Join an update
+
+The Brain updates itself from its source, and joins changes on different lines. When this project and the new version changed the same lines, the text of the project stays and an item "Join the Brain update" is on the backlog.
+
+1. `python Brain/tools/brain.py update --conflicts` puts the new texts in `Brain/.update/`, at the same path.
+2. For each: keep what the project decided, and take over what is new or repaired. When they contradict each other, the project wins; name the difference to the owner.
+3. `python Brain/tools/brain.py update --resolved`, then `sync`, `doctor`, and commit.
 
 ## A new agent or model joins
 

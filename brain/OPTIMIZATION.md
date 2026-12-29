@@ -33,6 +33,7 @@ When both columns fit, the right one wins. PROJECT.md stays as the owner wrote i
 - `python Brain/tools/brain.py due` and `doctor`: do the retests that are due. `doctor` tells when the rules that every session loads grow too long.
 - [LESSONS.md](LESSONS.md): move what came back to a skill, rule or guard; remove what is no longer true.
 - `python Brain/tools/brain.py skill-report`: a skill where agents are often stopped needs a clearer description. A skill that nobody used in months can go.
+- In a project with code: `python Brain/tools/brain.py tests --audit`. Code without tests, tests without a subject and tests that are switched off become backlog items.
 - Rules that contradict each other or that agents do not follow. A rule that must always hold belongs in a guard: propose that.
 
 ## Outside news

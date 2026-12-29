@@ -43,7 +43,7 @@ def state_dir(root=ROOT):
 
 def config(root=ROOT):
     try:
-        found = json.loads((Path(root) / "Brain/project.json").read_text(encoding="utf-8"))
+        found = json.loads((Path(root) / "Brain/project.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}
@@ -82,8 +82,8 @@ def safe_name(text):
 
 
 @contextlib.contextmanager
-def locked(state):
-    path, deadline = Path(state) / "lock", time.time() + LOCK_WAIT
+def locked(state, stale=LOCK_STALE, wait=LOCK_WAIT):
+    path, deadline = Path(state) / "lock", time.time() + max(wait, 0.1)
     path.parent.mkdir(parents=True, exist_ok=True)
     held = False
     while not held and time.time() < deadline:
@@ -92,7 +92,7 @@ def locked(state):
             held = True
         except OSError:
             with contextlib.suppress(OSError):
-                if time.time() - path.stat().st_mtime > LOCK_STALE:
+                if time.time() - path.stat().st_mtime > stale:
                     path.unlink()
             time.sleep(0.02)
     try:

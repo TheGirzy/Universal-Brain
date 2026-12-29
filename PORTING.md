@@ -1,3 +1,32 @@
+# A project that has its own Brain already
+
+Two ways: switch to the Universal Brain and get its updates, or keep the old one and take parts over.
+
+## Switch, and keep everything it knows
+
+1. **Rest.** Every agent has stopped or finished, all changes are committed, and you work on a branch.
+2. **Switch.** `python install.py adopt "path/to/project" --packs <packs> --also <other files of the old Brain>`. The old folder becomes `Brain-old`, the new one is installed, and `Brain/work/move-old-brain/LIST.md` lists every old file. Name with `--also` what stands elsewhere, such as tools and hooks.
+3. **Move the content.** The old text of the owner wins over the general text.
+
+| In the old Brain | Goes to |
+|---|---|
+| Facts, rules and permissions of the project and the owner | `Brain/PROJECT.md`; a rule that every task needs is written out, the rest gets a link |
+| A rule that is the same or weaker here | Nothing to move; say so in the list |
+| Decisions, lessons | `Brain/decisions/DECISIONS.md`, `Brain/LESSONS.md` |
+| Open and finished items | `Brain/BACKLOG.md`, `Brain/BACKLOG-DONE.md`, in the columns used here, with the same numbers |
+| Skills and roles | Project skills and roles under their own name. Same subject as one here: put only the difference in the one here, and later updates join it |
+| Design, art and reference documents | `Brain/<same folder>`, with links that work |
+| A guard, hook or tool | Its setting here when there is one (`keep`, `instead`, `layers`, `checks`, `tests`, `needs`, `watch`); else it stays where it is, as a `check` or a hook of its own beside the ones of the Brain |
+| Old versions of tools that the Brain has too | Go, after their special behaviour is found and moved |
+| Log of models and tools, results of model tests | The same files here, as rows |
+
+   When the old Brain shared its backlog live through `refs/brain/live` too, its rows have another form, and the new one says that the live backlog is damaged. After the backlog is moved, run `python Brain/tools/brain.py live --repair` once. Every other computer first pulls the new Brain, and only then works on.
+4. **One of each.** Remove the old hooks from the settings of each client and the old text from the entry files, so that only one backlog, one commit check and one set of rules is active.
+5. **Prove it.** Tick each file in the list with its new place or a reason. `python install.py adopt "path/to/project" --check` stays red until none is open. Compare the number of open items, finished items, decisions and lessons before and after. Run `doctor`, the project's own checks, and a claim, a refused edit, a commit and a session start.
+6. **Review and clean up.** Somebody else judges the list against the old files. Then `Brain-old` goes in its own commit; Git keeps it.
+
+Way back: the branch before the switch.
+
 # Take parts over into an older Brain
 
 For a project that has its own Brain, not made by `install.py`. Adapt the parts to its paths, table, words and rules; its own rules win. The code here is the reference, and the tests show the behaviour that must hold.

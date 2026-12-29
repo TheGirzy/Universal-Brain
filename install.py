@@ -6,6 +6,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent
@@ -19,8 +21,40 @@ SKIPPED = {"__pycache__", ".state", ".update", ".pytest_cache"}
 IGNORED_FOLDERS = {".git", "node_modules", "Library", "Brain", ".venv", "venv", "dist", "build", "Temp", "obj", "bin"}
 
 
+HOME_GIT = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX")}
+
+
 class Refused(Exception):
     pass
+
+
+class Broken(Exception):
+    pass
+
+
+class Journal(dict):
+    wrote = {}
+
+    def note(self, path):
+        if path not in self:
+            self[path] = path.read_bytes() if path.is_file() else None
+
+    def restore(self):
+        changed = []
+        for path, data in self.items():
+            if (path.read_bytes() if path.is_file() else None) not in (self.wrote.get(path), data):
+                changed.append(path)
+            elif data is not None:
+                write(path, data)
+            elif path.is_file():
+                path.unlink()
+        return changed
+
+
+JOURNAL = Journal()
+OLD = "Brain-old"
+PATIENCE = int(os.environ.get("BRAIN_PATIENCE") or 60)
+MOVE = "Brain/work/move-old-brain/LIST.md"
 
 
 def digest(data):
@@ -97,9 +131,34 @@ def load(path, what):
     return found
 
 
-def put(path, data):
+def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    draft = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    draft.write_bytes(data)
+    if path.exists():
+        shutil.copymode(path, draft)
+    for wait in (0.05, 0.2, 0.5, 1, None):
+        try:
+            os.replace(draft, path)
+            return
+        except OSError:
+            if wait is None:
+                draft.unlink(missing_ok=True)
+                raise
+            time.sleep(wait)
+
+
+def put(path, data):
+    JOURNAL.note(path)
+    JOURNAL.wrote[path] = data
+    if JOURNAL[path] != data or not path.is_file():
+        write(path, data)
+
+
+def drop(path):
+    JOURNAL.note(path)
+    JOURNAL.wrote[path] = None
+    path.unlink()
 
 
 def dump(path, value):
@@ -161,14 +220,62 @@ def settings(root, names, extra=None):
     dump(path, value)
 
 
+def home_git(*args):
+    done = subprocess.run(["git", "-C", str(HOME), *args], capture_output=True, env=HOME_GIT)
+    return done.stdout if done.returncode == 0 else b""
+
+
+def origin():
+    url = home_git("remote", "get-url", "origin").decode("utf-8", "replace").strip()
+    return re.sub(r"//[^/@\s]+@", "//", url)
+
+
+def before_text(name, old, names):
+    commit = re.search(r"\(([0-9a-f]{7,40})\)", old["version"])
+    inside = name.split("/", 1)[1]
+    for place in [f"brain/{inside}", *(f"packs/{n}/{inside}" for n in names)] if commit else []:
+        data = home_git("show", f"{commit[1]}:{place}")
+        if data and digest(data) == old["files"].get(name):
+            return data
+    return None
+
+
+def joined(mine, base, theirs):
+    if base is None or b"\0" in mine + base + theirs:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        paths = []
+        for name, data in (("mine", mine), ("base", base), ("theirs", theirs)):
+            paths.append(Path(folder) / name)
+            paths[-1].write_bytes(data.replace(b"\r\n", b"\n"))
+        done = subprocess.run(["git", "merge-file", "-p", *map(str, paths)], capture_output=True, env=HOME_GIT)
+    return done.stdout if done.returncode == 0 else None
+
+
+def works(root):
+    probes = [(["hook.py", "claude"], json.dumps({"hook_event_name": event, "session_id": "brain-update", "source": "startup", "prompt": "x"})) for event in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop")]
+    env = {**{k: v for k, v in HOME_GIT.items() if not k.startswith("CLAUDE")}, "BRAIN_QUIET": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copy = Path(folder)
+        shutil.copytree(root / "Brain", copy / "Brain", ignore=shutil.ignore_patterns(".state", ".update", "__pycache__"))
+        for args, given in ((["brain.py", "doctor"], ""), (["brain.py", "active"], ""), (["brain.py", "map"], ""), *probes):
+            try:
+                done = subprocess.run([sys.executable, str(copy / "Brain/tools" / args[0]), *args[1:]], cwd=copy, input=given, capture_output=True, encoding="utf-8", errors="replace", env=env, timeout=PATIENCE)
+            except subprocess.TimeoutExpired:
+                return f"{' '.join(args)} gives no answer"
+            if "Traceback" in done.stderr or "brain hook skipped" in done.stderr or "SyntaxError" in done.stderr:
+                return (done.stderr.strip().splitlines() or ["it does not start"])[-1]
+    return ""
+
+
 def brain(root, *args):
-    result = subprocess.run([sys.executable, str(root / "Brain/tools/brain.py"), *args], cwd=root, capture_output=True, encoding="utf-8", errors="replace")
+    result = subprocess.run([sys.executable, str(root / "Brain/tools/brain.py"), *args], cwd=root, capture_output=True, encoding="utf-8", errors="replace", timeout=PATIENCE)
     return (result.stdout + result.stderr).strip()
 
 
 def version():
     text = (HOME / "VERSION").read_text(encoding="utf-8").strip()
-    commit = subprocess.run(["git", "-C", str(HOME), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    commit = home_git("rev-parse", "--short=10", "HEAD").decode().strip()
     return f"{text} ({commit})" if commit else text
 
 
@@ -177,6 +284,14 @@ def installed(root):
     if not found:
         raise Refused(f"{root} has no Brain from this installer; use init")
     return found
+
+
+def current(root):
+    old = installed(root)
+    here, there = (tuple(map(int, re.match(r"[\d.]+", text)[0].strip(".").split("."))) for text in (version(), old["version"]))
+    if here < there:
+        raise Refused(f"this folder holds Brain {version()}, and the project has {old['version']} already. Run `git pull` in {HOME} first")
+    return old
 
 
 def project(path):
@@ -193,7 +308,7 @@ def init(a):
     if (root / MANIFEST).exists():
         raise Refused("this project already has the Brain; use update or add-pack")
     if (root / "Brain").exists():
-        raise Refused(f"{root / 'Brain'} exists and is not from this installer; nothing was changed")
+        raise Refused(f"{root / 'Brain'} exists and is not from this installer; nothing was changed. To replace it and keep what it knows: adopt (see PORTING.md)")
     guess = suggest(root)
     names = with_needed([n.strip() for n in a.packs.split(",") if n.strip()] if a.packs is not None else guess)
     files, seeds = contents(names)
@@ -203,8 +318,7 @@ def init(a):
     (root / "Brain/work").mkdir(exist_ok=True)
     settings(root, names, {"comments": False} if a.allow_comments else None)
     write_clients(root, prepared)
-    put(root / "Brain/.state/source", HOME.as_posix().encode("utf-8"))
-    dump(root / MANIFEST, {"version": version(), "packs": names, "files": {n: digest(d) for n, d in files.items()}})
+    dump(root / MANIFEST, {"version": version(), "source": origin(), "packs": names, "files": {n: digest(d) for n, d in files.items()}})
     print(f"The Brain is in {root}\nPacks: {', '.join(names) or 'none'}" + ("" if a.packs is not None else " (chosen from the files in the project)"))
     print(brain(root, "sync"))
     print(brain(root, "install-hook"))
@@ -212,9 +326,52 @@ def init(a):
     print("\nNext: open the project in any agent and say: \"Set up the Brain for this project.\"")
 
 
+def listed(text):
+    return {m[2]: (m[1] != " ", m[3].strip()) for m in re.finditer(r"^- \[(.)\] `([^`]+)`(.*)$", text, re.M)}
+
+
+def adopt(a):
+    root = project(a.project)
+    ours, before, steps = root / "Brain", root / OLD, root / MOVE
+    if a.check:
+        if not steps.is_file():
+            raise Refused(f"there is no {MOVE}; adopt this project first")
+        found = listed(steps.read_text(encoding="utf-8"))
+        wanted = [p.relative_to(root).as_posix() for p in tree(before)] if before.is_dir() else []
+        open_ = [n for n in dict.fromkeys([*found, *wanted]) if not found.get(n, (False, ""))[0]]
+        silent = [n for n, (ticked, where) in found.items() if ticked and not where.strip(" ->:")]
+        if open_ or silent:
+            raise Refused("\n".join([f"{len(open_)} open, {len(silent)} ticked without a place or reason:", *(f"  {n}" for n in open_ + silent)]))
+        print(f"All {len(found)} files have a place or a reason. {OLD} can go; Git keeps it.")
+        return
+    if (root / MANIFEST).exists():
+        raise Refused("this project already has the Universal Brain; use update")
+    if not ours.is_dir() or before.exists():
+        raise Refused(f"adopt needs a folder Brain to replace, and no {OLD} yet")
+    status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--", "Brain"], cwd=root, capture_output=True, encoding="utf-8", errors="replace")
+    if status.returncode or status.stdout.strip():
+        raise Refused("commit everything in Brain first, so that Git keeps it; nothing was changed")
+    missing = [n for n in a.also if not (root / n).exists()]
+    if missing:
+        raise Refused(f"not found: {', '.join(missing)}")
+    os.replace(ours, before)
+    try:
+        init(a)
+    except BaseException:
+        JOURNAL.restore()
+        shutil.rmtree(ours, ignore_errors=True)
+        os.replace(before, ours)
+        raise
+    more = [p for n in a.also for p in (tree(root / n) if (root / n).is_dir() else [root / n])]
+    lines = [f"- [ ] `{p.relative_to(root).as_posix()}` ->" for p in [*tree(before), *more]]
+    put(steps, "\n".join(["# Move the old Brain", "", "Tick a file when all it holds has a place in the new Brain, and write the place behind the arrow, or the reason why nothing of it is needed. "
+                          "The guide is PORTING.md of the Universal Brain. Ready: `install.py adopt <project> --check`.", "", *lines, ""]).encode("utf-8"))
+    print(f"\nThe old Brain is in {OLD}, unchanged. {MOVE} lists its {len(lines)} files; each one needs a place or a reason.")
+
+
 def renew(root, names, old):
     files, seeds = contents(names)
-    known, result = dict(old["files"]), {"new": [], "updated": [], "kept": [], "conflict": [], "removed": []}
+    known, result = dict(old["files"]), {"new": [], "updated": [], "joined": [], "kept": [], "conflict": [], "removed": []}
     prepared = clients(root)
     shutil.rmtree(root / NEWS, ignore_errors=True)
     for name, data in files.items():
@@ -232,13 +389,22 @@ def renew(root, names, old):
             result["updated"].append(name)
         elif before == fresh:
             result["kept"].append(name)
+        elif now is None:
+            known[name] = fresh
+            result["kept"].append(name)
         else:
-            put(root / NEWS / Path(name).relative_to("Brain"), data)
-            result["conflict"].append(name)
+            both = joined(path.read_bytes(), before_text(name, old, names), data)
+            if both is None:
+                put(root / NEWS / Path(name).relative_to("Brain"), data)
+                result["conflict"].append(name)
+            else:
+                put(path, both)
+                known[name] = fresh
+                result["joined"].append(name)
     for name in [n for n in known if n not in files]:
         path = root / name
         if path.is_file() and digest(path.read_bytes()) == known[name]:
-            path.unlink()
+            drop(path)
             result["removed"].append(name)
         del known[name]
     for name, data in seeds.items():
@@ -246,10 +412,9 @@ def renew(root, names, old):
             put(root / name, data)
             result["new"].append(name)
     write_clients(root, prepared)
-    put(root / "Brain/.state/source", HOME.as_posix().encode("utf-8"))
-    dump(root / MANIFEST, {"version": version(), "packs": names, "files": known})
-    words = {"new": "New", "updated": "Updated", "removed": "Removed, no longer part of the Brain", "kept": "Changed or removed by this project, left as it is",
-             "conflict": f"Changed here AND in the new version, left as it is. The new text is in {NEWS}; join them, then run `resolved`"}
+    dump(root / MANIFEST, {"version": version(), "source": old.get("source") or origin(), "packs": names, "files": known})
+    words = {"new": "New", "updated": "Updated", "joined": "Changed here and in the new version, on other lines: joined", "removed": "Removed, no longer part of the Brain", "kept": "Changed or removed by this project, left as it is",
+             "conflict": f"Changed here AND in the new version on the same lines, left as it is. The new text is in {NEWS}; join them, then run `resolved`"}
     for key, title in words.items():
         if result[key]:
             print(f"{title} ({len(result[key])}):\n  " + "\n  ".join(result[key]))
@@ -259,16 +424,41 @@ def renew(root, names, old):
     return result
 
 
+def new_guards(root, names):
+    path = root / "Brain/project.json"
+    value = load(path, "a settings file")
+    guards = value.get("guards")
+    fresh = {k: v for n in names for k, v in pack(n).get("guards", {}).items() if isinstance(guards, dict) and k not in guards}
+    if fresh:
+        guards.update(fresh)
+        dump(path, value)
+
+
 def update(a):
     root = project(a.project)
-    old = installed(root)
+    old = current(root)
     print(f"{old['version']} -> {version()}")
-    renew(root, with_needed(old["packs"]), old)
+    names = [n for n in old["packs"] if (PACKS / n / "pack.json").is_file()]
+    worked = not works(root)
+    try:
+        result = renew(root, with_needed(names), old)
+        new_guards(root, names)
+        fault = works(root) if worked else ""
+        if fault:
+            raise Broken(fault)
+    except BaseException as error:
+        kept = JOURNAL.restore()
+        brain(root, "sync")
+        why = f"{error}" + (f"; changed meanwhile and left as they are: {', '.join(p.relative_to(root).as_posix() for p in kept)}" if kept else "")
+        raise Broken(why) if isinstance(error, (Broken, subprocess.TimeoutExpired)) else error
+    if a.report:
+        changed = [p.relative_to(root).as_posix() for p, data in JOURNAL.items() if (p.read_bytes() if p.is_file() else None) != data]
+        Path(a.report).write_text(json.dumps({"from": old["version"], "to": version(), "changed": changed, **result}), encoding="utf-8")
 
 
 def add_pack(a):
     root = project(a.project)
-    old = installed(root)
+    old = current(root)
     names = with_needed(old["packs"] + a.packs)
     fresh = [n for n in names if n not in old["packs"]]
     if not fresh:
@@ -330,8 +520,15 @@ def main(argv=None):
     p.add_argument("project")
     p.add_argument("--packs", help="with commas; without this they are chosen from the files. Use '' for none")
     p.add_argument("--allow-comments", action="store_true", help="switch the check of rule 1 (scripts consist solely of code) off")
+    p = sub.add_parser("adopt", help="replace a Brain that is not from this installer, and list all it holds")
+    p.add_argument("project")
+    p.add_argument("--packs", help="as with init")
+    p.add_argument("--allow-comments", action="store_true", help="as with init")
+    p.add_argument("--also", nargs="*", default=[], metavar="path", help="more files or folders of the old Brain, such as its tools")
+    p.add_argument("--check", action="store_true", help="is every old file moved, or not needed for a reason?")
     p = sub.add_parser("update", help="bring a project to this version; its own changes stay")
     p.add_argument("project")
+    p.add_argument("--report", help="write what changed to this file, for a program")
     p = sub.add_parser("add-pack", help="add packs to a project")
     p.add_argument("project")
     p.add_argument("packs", nargs="+")
@@ -344,11 +541,14 @@ def main(argv=None):
     p.add_argument("project", nargs="?")
     a = top.parse_args(argv)
     try:
-        {"init": init, "update": update, "add-pack": add_pack, "resolved": resolved, "learned": learned, "packs": packs}[a.command](a)
+        {"init": init, "adopt": adopt, "update": update, "add-pack": add_pack, "resolved": resolved, "learned": learned, "packs": packs}[a.command](a)
         return 0
     except Refused as error:
         print(error, file=sys.stderr)
         return 1
+    except Broken as error:
+        print(f"The new version does not work together with this project ({error}). Everything is as it was before.", file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":

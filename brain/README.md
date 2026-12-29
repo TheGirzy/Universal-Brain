@@ -15,8 +15,10 @@ The one place where any agent, of any company or model, finds how to work here. 
 | Change something in the project | [task-workflow](skills/task-workflow/SKILL.md) |
 | See what is open, claim work, see who does what | [BACKLOG.md](BACKLOG.md), and `python Brain/tools/brain.py active` |
 | Know what was done, decided or learned about a subject | `python Brain/tools/brain.py recall <words>` |
-| Find code and what uses it, without reading files | `python Brain/tools/brain.py map <name, file or folder>`; `--view` makes a page for people |
-| Know which tests a change can affect | `python Brain/tools/brain.py tests` |
+| Find code and what uses it, without reading files | `python Brain/tools/brain.py map <name, file or folder>`; people see it in the Hub |
+| Show people the work, the code map, the knowledge and the settings | The Brain Hub: `python Brain/tools/brain.py hub`, or open `Brain/Hub.html` |
+| Bring this Brain to the newest version | It does so by itself; now: `python Brain/tools/brain.py update` |
+| Know which tests a change can affect, and which are missing or out of date | `python Brain/tools/brain.py tests`, and `--audit` for the whole project |
 | Change a setting, or see its reason | [SETTINGS.md](SETTINGS.md) |
 | See what is finished | [BACKLOG-DONE.md](BACKLOG-DONE.md) |
 | Set up the Brain for this project, or teach it something new | [grow-the-brain](skills/grow-the-brain/SKILL.md) |

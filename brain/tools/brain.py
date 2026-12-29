@@ -12,6 +12,7 @@ import comment_guard
 import doctor
 import dup_guard
 import env_log
+import hub
 import process_report
 import project_guard
 import recall
@@ -20,6 +21,7 @@ import setup
 import share
 import skill_guard
 import skills
+import updater
 from common import ROOT, git, locked, state_dir, utf8
 
 
@@ -35,6 +37,7 @@ def hello(a):
         versions[env_log.MODEL if client.lower().startswith("claude") else f"{client} model"] = a.model
     if a.version:
         versions[client] = a.version
+    hub.in_background()
     print(session.welcome(ROOT, a.agent, a.session, client, versions))
     print()
     return backlog.main(["next", "--agent", a.agent])
@@ -79,6 +82,8 @@ def parser():
     sub.add_parser("images", help="save the pictures of the chats in the project (when switched on)", add_help=False)
     live = sub.add_parser("live", help="share claims and backlog with the other computers now, and show if that works")
     live.add_argument("--repair", action="store_true", help="replace a damaged live backlog by the one of this computer")
+    sub.add_parser("hub", help="open the page for people: work, code, knowledge and settings", add_help=False)
+    sub.add_parser("update", help="bring this Brain to the newest version; what the project changed stays", add_help=False)
     sub.add_parser("due", help="what must be tested again after a model or tool change")
     known = sub.add_parser("seen", help="record a new model or tool version")
     known.add_argument("component")
@@ -97,7 +102,7 @@ def parser():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     passed_on = {"run": autonomy.main, "report": process_report.main, "eval": brain_eval.main, "map": code_map.main, "recall": recall.main,
-                 "tests": affected.main, "setup": setup.main, "images": chat_images.main}
+                 "tests": affected.main, "setup": setup.main, "images": chat_images.main, "update": updater.main, "hub": hub.main}
     if argv and argv[0] in passed_on:
         return passed_on[argv[0]](argv[1:])
     a = parser().parse_args(argv)

@@ -4,6 +4,8 @@ description: Write, change or review automated tests that find real faults and s
 ---
 # Tests that find faults and stay fast
 
+All code that you create or change is covered by tests in the same change: the normal case, the borders and the ways in which it can go wrong. The table below says where a person judges instead; such a path goes in `tests.without` of the settings with its reason.
+
 A slow test stops everybody, each time that its subject changes. A fast test that cannot fail is worth nothing. Both are faults of the test.
 
 ## Test or person
@@ -32,6 +34,16 @@ A test that needs its own measuring tool or minutes per run is too heavy: choose
 Use the cheapest level that can show the fault: plain code (milliseconds) → one part with a real file or database → the running program → the whole path of a user. Few of the last kind, only for paths that must always work. A guide: 2 s for a test, 5 s for a file of tests; above it, write down why.
 
 Run the tests of what you changed while you build, and the project's full set before the integration when it is fast enough; else what the change can affect, and say what you did not run.
+
+## Keep the tests current
+
+- Before the change, find its tests: `python Brain/tools/brain.py tests --list <files>`. Afterwards the same command also names tests that use something that is gone.
+- Behaviour changed on purpose: change the expected value in its test, and say why. A test that fails without such a reason found a fault: repair the code.
+- Subject gone, or the same fault is found by a clearer test: remove the test in the same change, and name the fault that it found and what finds it now. A test that is only slow, old or annoying stays, and gets faster or clearer.
+- A test that is switched off is repaired or removed; it gives a false feeling of safety.
+- `python Brain/tools/brain.py tests --audit` looks at the whole project: code that no test reaches, tests without a subject, tests that are switched off, and the pipeline. It follows names, so check each finding. For real coverage use the tool of the language: low coverage shows a gap, and high coverage alone proves nothing.
+
+An automatic run after each push: [delivery-pipeline](../delivery-pipeline/SKILL.md).
 
 ## Make a slow test faster
 

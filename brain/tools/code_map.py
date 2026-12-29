@@ -441,7 +441,7 @@ class Map:
             out.append("in assets: " + "; ".join(held[:limit]) + more(held, limit))
         return "\n".join(out) or f"the map does not know {asked}; use a text search (strings, configuration and data are outside the map)"
 
-    def view(self):
+    def data(self):
         types, files, edges, first = [], [], [], {}
         for name in sorted(self.files):
             ids = []
@@ -456,11 +456,7 @@ class Map:
             for word, count in sorted(words.items()):
                 if word in first[maker]:
                     edges.append({"from": start[user], "to": first[maker][word], "kind": "uses", "weight": count})
-        data = {"name": self.root.resolve().name, "systems": self.grouped(types, files), "files": files, "types": types, "edges": edges}
-        inline = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-        path = state_dir(self.root) / "map" / "index.html"
-        write(path, Path(__file__).with_name("code_map.html").read_text(encoding="utf-8").replace("__DATA__", inline))
-        return path
+        return {"name": self.root.resolve().name, "systems": self.grouped(types, files), "files": files, "types": types, "edges": edges}
 
     def grouped(self, types, files):
         out = {}
@@ -491,13 +487,10 @@ def has_code(root):
 def main(argv=None, root=ROOT):
     top = argparse.ArgumentParser(prog="brain.py map", description="Where code is and what uses it. Renews itself: only changed files are read again")
     top.add_argument("asked", nargs="*", help="names, files or folders; nothing gives the overview")
-    top.add_argument("--view", action="store_true", help="make the page for people")
     a = top.parse_args(argv)
     code = Map(root)
     if not code.files:
         print("This project has no code that the map knows.")
-    elif a.view:
-        print(f"Open in a browser: {code.view()}")
     else:
         print("\n\n".join(code.about(x) for x in a.asked) if a.asked else code.overview())
     return 0

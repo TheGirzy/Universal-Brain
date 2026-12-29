@@ -2,7 +2,7 @@ name: tests
 on:
   push:
     branches: [main]
-    paths: ["brain/**", "packs/**", "entry/**", "tests/**", "install.py", ".github/workflows/**"]
+    paths: ["brain/**", "packs/**", "entry/**", "tests/**", "install.py", "VERSION", "CHANGES.md", ".github/workflows/**"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -28,3 +28,14 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python tests/run.py
+  stable:
+    needs: tests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: git push origin HEAD:refs/heads/stable

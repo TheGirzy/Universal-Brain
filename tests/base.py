@@ -13,7 +13,7 @@ HOME = Path(__file__).resolve().parents[1]
 SHELL = shutil.which("sh") or r"C:\Program Files\Git\bin\sh.exe"
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE", "AI_AGENT"))}
 ENV.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
-           PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+           PYTHONDONTWRITEBYTECODE="1", BRAIN_QUIET="1", PYTHONIOENCODING="utf-8")
 
 
 def call(args, cwd, stdin=None, **env):

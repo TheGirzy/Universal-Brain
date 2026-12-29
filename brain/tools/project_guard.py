@@ -112,8 +112,8 @@ def crossings(root, layers, pairs, old, new, the_map=None):
 LISTS = {"needs": ("name", "check"), "keep": ("id", "file", "pattern", "why"), "instead": ("id", "files", "pattern", "use"), "checks": ("name", "command")}
 
 
-def settings(root):
-    facts, found = config(root), []
+def settings(root, facts=None):
+    facts, found = config(root) if facts is None else facts, []
     for key, wanted in LISTS.items():
         value = facts.get(key, [])
         for entry in value if isinstance(value, list) else [value]:
@@ -129,8 +129,12 @@ def settings(root):
     days = facts.get("best_practices_days", 0)
     if type(days) is not int or days < 0:
         found.append(f"{EXTRA}: `best_practices_days` is a whole number of days, 0 for never; see Brain/SETTINGS.md")
+    if facts.get("auto_update", True) not in (True, False, "ask") or type(facts.get("auto_update", True)) is int:
+        found.append(f"{EXTRA}: `auto_update` is true, \"ask\" or false; see Brain/SETTINGS.md")
     if not isinstance(facts.get("tests", {}), dict):
         found.append(f"{EXTRA}: `tests` is an object with `command`; see Brain/SETTINGS.md")
+    elif not isinstance(facts.get("tests", {}).get("without", {}), dict) or not all(isinstance(w, str) and w.strip() for w in facts.get("tests", {}).get("without", {}).values()):
+        found.append(f"{EXTRA}: `tests.without` names paths, each with its reason; see Brain/SETTINGS.md")
     return found
 
 

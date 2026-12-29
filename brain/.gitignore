@@ -1,4 +1,5 @@
 .state/
 .update/
+/Hub.html
 __pycache__/
 *.tmp

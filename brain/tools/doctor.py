@@ -6,6 +6,7 @@ from pathlib import Path
 
 import affected
 import comment_guard
+import cover_guard
 import dup_guard
 import env_log
 import project_guard
@@ -88,6 +89,8 @@ def pre_commit(root):
         found += [f"{path}: added comment: {c[:100]}" for path, c in comment_guard.staged_findings(root)]
     if guards.get("duplicates", False) and dup_guard.main([], root):
         found.append("new copy of code or of a file: use or extend the existing one (Brain/RULES.md rule 10)")
+    if guards.get("tests", False) and not git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+        found += cover_guard.untested(root)
     found += project_guard.problems(root)
     found += project_guard.settings(root)
     tests = not found and config(root).get("tests", {}).get("on_commit")
@@ -104,6 +107,8 @@ def install_hook(root):
     where = git(root, "rev-parse", "--git-path", "hooks/pre-commit").strip()
     if not where:
         return "commit check: this folder is not a Git repository, skipped"
+    if git(root, "rev-parse", "--show-prefix").strip():
+        return "commit check: NOT installed, because this project is a folder inside a larger Git repository"
     hook = root / where
     current = hook.read_text(encoding="utf-8", errors="replace") if hook.exists() else None
     if current == DELEGATE:

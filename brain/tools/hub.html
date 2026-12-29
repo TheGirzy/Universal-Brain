@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Brain Hub</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6b5c'/%3E%3Cg stroke='%23fff' stroke-width='2.4' fill='none'%3E%3Cpath d='M10 11 16 21 23 12Z'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='10' cy='11' r='3.4'/%3E%3Ccircle cx='23' cy='12' r='2.6'/%3E%3Ccircle cx='16' cy='21' r='4'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--bg:#f5f5f0;--panel:#fff;--sunk:#eeeee7;--ink:#1b2320;--muted:#5d6863;--line:#dfe0d7;--accent:#0f6b5c;--on-accent:#fff;--tint:#e0eee9;--warn:#96500c;--warn-tint:#fbeedb;--bad:#a8322b;--bad-tint:#fae5e2;--shadow:0 1px 2px rgba(27,35,32,.05)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111513;--panel:#191f1c;--sunk:#212925;--ink:#e6ebe8;--muted:#9aa8a1;--line:#2b342f;--accent:#62cbb4;--on-accent:#0b1a16;--tint:#1c3831;--warn:#eab06a;--warn-tint:#372a19;--bad:#f0968d;--bad-tint:#3d2220;--shadow:none}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:228px minmax(0,1fr)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+#rail{height:100vh;position:sticky;top:0;align-self:start;overflow:auto;display:flex;flex-direction:column;padding:22px 14px 16px;border-right:1px solid var(--line);background:var(--panel)}
+.mark{display:flex;gap:11px;align-items:center;padding:0 8px 22px}
+.mark svg{width:32px;height:32px;flex:none}
+.mark b{display:block;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.mark small,.foot small{color:var(--muted);font-size:13px}
+nav{display:grid;gap:3px}
+nav button{display:flex;justify-content:space-between;align-items:center;border:0;background:none;padding:9px 12px;border-radius:8px;text-align:left;color:var(--muted);font-weight:500}
+nav button:hover{background:var(--sunk);color:var(--ink)}
+nav button[aria-current=page]{background:var(--tint);color:var(--accent);font-weight:600}
+nav i{font-style:normal;font-size:12.5px;font-variant-numeric:tabular-nums;font-weight:600;background:var(--warn-tint);color:var(--warn);padding:0 8px;border-radius:9px}
+.foot{margin-top:auto;padding:12px 8px 0;display:grid;gap:9px}
+.foot span{display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.dot.off{background:var(--muted)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.link{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.link:hover{text-decoration-thickness:2px}
+#content{min-width:0}
+.view{padding:34px 40px 60px;max-width:1180px}
+#code.view{max-width:none;padding:0}
+h1{font-size:27px;line-height:1.2;letter-spacing:-.015em;margin:0 0 6px;font-weight:650;text-wrap:balance}
+.lead{color:var(--muted);margin:0 0 28px;max-width:68ch}
+h2{font-size:17px;margin:0;font-weight:650}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.card>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:16px 20px 10px}
+.card>header small{color:var(--muted)}
+.cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+.stack{display:grid;gap:20px;min-width:0}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:4px 12px;padding:12px 20px;border-top:1px solid var(--line);align-items:start}
+.row .id{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px;padding-top:1px}
+.row p{margin:0;overflow-wrap:anywhere}
+.row .meta{color:var(--muted);font-size:13.5px;margin-top:2px;overflow-wrap:anywhere}
+.none{padding:6px 20px 20px;color:var(--muted);margin:0}
+.tag{display:inline-block;font-size:12.5px;line-height:20px;padding:0 8px;border-radius:6px;background:var(--sunk);color:var(--muted);white-space:nowrap;font-weight:500}
+.tag.go{background:var(--tint);color:var(--accent)}.tag.warn{background:var(--warn-tint);color:var(--warn)}.tag.bad{background:var(--bad-tint);color:var(--bad)}
+.btn{border:1px solid var(--line);background:var(--panel);padding:5px 13px;border-radius:8px;font-weight:550;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.main:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.55;cursor:default}
+.status{padding:14px 20px;border-top:1px solid var(--line);display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:3px 12px;align-items:center}
+.status>div{min-width:0;overflow-wrap:anywhere}
+.status small{color:var(--muted);display:block;font-size:13.5px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+.field{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-width:0}
+.tools .field{width:290px;max-width:100%}
+.seg{display:inline-flex;background:var(--sunk);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;padding:5px 12px;border-radius:7px;color:var(--muted);font-weight:500;font-size:14px}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14);font-weight:600}
+.setting{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 28px;padding:15px 20px;border-top:1px solid var(--line);align-items:center}
+.setting p{margin:2px 0 0;color:var(--muted);font-size:14px;max-width:62ch}
+.setting b{font-weight:600}
+.setting .wide{grid-column:1/-1;display:flex;gap:10px;align-items:start;flex-wrap:wrap}
+.setting .wide .field{flex:1;min-width:220px}
+.setting textarea{min-height:84px;resize:vertical}
+.setting .num{width:92px;text-align:right;font-variant-numeric:tabular-nums}
+.reset{font-size:13px;margin-left:10px}
+.switch{width:44px;height:26px;border-radius:13px;border:0;background:var(--muted);position:relative;padding:0;transition:background .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch[aria-checked=true]{background:var(--accent)}
+.switch[aria-checked=true]::after{transform:translateX(18px)}
+:root[data-theme=dark] .switch::after{background:#0f1412}
+.switch:disabled{opacity:.6;cursor:default}
+#banner{background:var(--warn-tint);color:var(--warn);padding:10px 40px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#toast{position:fixed;right:24px;bottom:24px;background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:9px;max-width:min(480px,calc(100vw - 48px));opacity:0;transform:translateY(6px);transition:.18s;pointer-events:none;z-index:9;white-space:pre-line}
+#toast.on{opacity:1;transform:none}
+#toast.bad{background:var(--bad);color:#fff}
+:root[data-theme=dark] #toast.bad{color:#2a0f0c}
+.news{white-space:pre-line;margin:0;padding:0 20px 16px;color:var(--muted);font-size:14px}
+@media (max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){
+body{display:block}
+#rail{height:auto;position:static;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px 10px}
+.mark{padding:0 0 10px}nav{display:flex;flex-wrap:wrap}nav button{gap:8px;padding:7px 10px}
+.foot{grid-auto-flow:column;justify-content:start;gap:16px;margin-top:8px;padding:0}
+.view{padding:22px 16px 48px}#banner{padding:10px 16px}
+.setting{grid-template-columns:minmax(0,1fr)}
+.row{grid-template-columns:minmax(0,1fr) auto}.row .id{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#code{--text:var(--ink);--sel:var(--accent)}
+#code>.bar{display:flex;align-items:center;gap:18px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);height:59px}
+#code .bar h1{font-size:19px;margin:0;white-space:nowrap}
+#crumbs,#toggle{color:var(--muted);white-space:nowrap;font-size:14px}
+#toggle{cursor:pointer}
+#crumbs a{color:var(--accent);cursor:pointer}
+#searchbox{position:relative;margin-left:auto;width:320px;min-width:120px}
+#search{width:100%;background:var(--bg)}
+#results{position:absolute;top:44px;left:0;right:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:60vh;overflow:auto;display:none;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+#results div{padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#results div:hover,.sys:hover,.files div:hover,.list div:hover{background:var(--sunk)}
+#results small{color:var(--muted);display:block}
+.map{display:grid;grid-template-columns:230px minmax(0,1fr) 320px;height:calc(100vh - 59px)}
+#side,#info{overflow:auto;padding:14px;background:var(--panel);min-width:0}
+#side{border-right:1px solid var(--line)}
+#info{border-left:1px solid var(--line)}
+#stage{position:relative;overflow:hidden;min-width:0}
+#svg{width:100%;height:100%;display:block;cursor:grab}
+#svg.drag{cursor:grabbing}
+.sys{padding:6px 9px;border-radius:7px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.sys.on{background:var(--tint);color:var(--accent);font-weight:600}
+.sys small,.list small{color:var(--muted)}
+.files{margin:2px 0 8px 12px;font-size:14px}
+.files div{padding:3px 6px;cursor:pointer;border-radius:5px;color:var(--muted);overflow-wrap:anywhere}
+.files div b,.kv b{color:var(--ink);font-weight:550}
+#code h2{font-size:17px;margin:2px 0 6px;overflow-wrap:anywhere}
+#code h3{font-size:14px;font-weight:650;margin:18px 0 6px}
+.kv{color:var(--muted)}
+.path{font-family:ui-monospace,Consolas,monospace;font-size:13px;overflow-wrap:anywhere;background:var(--sunk);padding:7px 9px;border-radius:7px;margin:8px 0;display:flex;gap:8px;align-items:flex-start}
+.path span{flex:1;min-width:0}
+#info button{font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 11px}
+#info button:hover{border-color:var(--accent)}
+.list div{padding:4px 6px;border-radius:5px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.list .tag{color:#14201c}
+#legend,#hint{position:absolute;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:13px;color:var(--muted)}
+#legend{left:12px;max-width:calc(100% - 24px)}
+#hint{right:12px;bottom:auto;top:12px}
+#legend span{display:inline-flex;align-items:center;gap:6px;margin-right:12px}
+#legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+#svg text{fill:var(--ink);font-size:14px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+.node{cursor:pointer}
+.node.dim circle{opacity:.45}
+.node.sel circle{stroke:var(--ink);stroke-width:3px}
+line.e{stroke:var(--muted);opacity:.7}
+line.e.hot{stroke:var(--accent);opacity:1}
+line.inh{stroke-dasharray:6 4}
+@media (max-width:1150px){.map{grid-template-columns:minmax(0,1fr) 290px}#side{display:none}#hint{display:none}}
+@media (max-width:760px){#code>.bar{height:auto;flex-wrap:wrap}.map{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:62vh}#info{border-left:0;border-top:1px solid var(--line)}#searchbox{width:100%}}
+</style>
+</head>
+<body>
+<aside id="rail">
+<div class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)"/><path d="M10 11 16 21 23 12Z" fill="none" stroke="var(--on-accent)" stroke-width="2.2"/><g fill="var(--on-accent)"><circle cx="10" cy="11" r="3.4"/><circle cx="23" cy="12" r="2.6"/><circle cx="16" cy="21" r="4"/></g></svg><div><b id="project"></b><small>Brain Hub</small></div></div>
+<nav id="nav" aria-label="Pages"></nav>
+<div class="foot"><span><i class="dot" id="live-dot"></i><small id="live-text"></small></span><small id="version"></small><small><button class="link" id="theme"></button></small></div>
+</aside>
+<div id="content">
+<div id="banner" role="status" hidden></div>
+<main id="overview" class="view"></main>
+<main id="backlog" class="view" hidden></main>
+<main id="code" class="view" hidden></main>
+<main id="knowledge" class="view" hidden></main>
+<main id="settings" class="view" hidden></main>
+</div>
+<div id="toast" role="status"></div>
+<script>
+const START = __DATA__;
+const TABS = [["overview", "Overview"], ["backlog", "Backlog"], ["code", "Code map"], ["knowledge", "Knowledge"], ["settings", "Settings"]];
+const byId = id => document.getElementById(id);
+const safe = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isLive = !!START.key;
+let data = START.state, tab = "overview", codeStarted = false, lost = false, aside = false;
+const look = {status: "all", text: "", knowledge: "lessons"};
+const kept = {get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { return; } }};
+
+function theme(next) {
+  const wanted = next || kept.get("brain-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = wanted;
+  byId("theme").textContent = wanted === "dark" ? "Light colours" : "Dark colours";
+}
+byId("theme").onclick = () => { const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; kept.set("brain-theme", next); theme(next); };
+
+async function call(path, body) {
+  const answer = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Hub-Key": START.key, "Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined});
+  const value = await answer.json();
+  if (!answer.ok) throw new Error(value.error || "That did not work");
+  return value;
+}
+
+let hideToast;
+function toast(text, bad) {
+  const box = byId("toast");
+  box.textContent = text; box.className = bad ? "on bad" : "on";
+  clearTimeout(hideToast); hideToast = setTimeout(() => { box.className = ""; }, bad ? 7000 : 3200);
+}
+
+async function act(path, body, done) {
+  try { const value = await call(path, body); data = value.state; paint(true); toast(done || value.said); return true; }
+  catch (error) { if (!drafts.size) paint(true); toast(error instanceof TypeError ? "The page has no contact with the Brain. Start an agent, or run: python Brain/tools/brain.py hub" : error.message, true); }
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const waits = i => i.status === "open" || i.status === "waits for owner";
+const needsYes = () => data.backlog.items.filter(waits);
+const tagOf = i => i.status === "in progress" ? `<span class="tag go">In progress</span>` : i.status === "approved" ? `<span class="tag">${i.after.length ? "Later" : "Ready"}</span>` : i.status === "on hold" ? `<span class="tag">On hold</span>` : `<span class="tag warn">Needs your yes</span>`;
+const pressing = i => i.priority === "high" ? `<span class="tag bad">High</span> ` : "";
+const details = i => [i.type, i.where, i.agent && `${i.agent} since ${i.since}`, i.to !== "anyone" && `for ${i.to}`, i.after.length && `after ${i.after.join(", ")}`, i.done_when.length && `done when: ${i.done_when.join("; ")}`].filter(Boolean).map(safe).join(" · ");
+const itemRow = (i, end) => `<div class="row"><span class="id">${safe(i.id)}</span><div><p>${pressing(i)}${safe(i.summary)}</p><div class="meta">${details(i)}</div></div><div>${end}</div></div>`;
+const yes = id => isLive ? `<button class="btn" data-approve="${safe(id)}" aria-label="Approve ${safe(id)}">Approve</button>` : `<span class="tag warn">Needs your yes</span>`;
+const card = (title, note, body) => `<section class="card"><header><h2>${title}</h2><small>${note || ""}</small></header>${body}</section>`;
+
+function overview() {
+  const b = data.backlog, waiting = needsYes(), ready = b.items.filter(i => i.status === "approved" && !i.after.length);
+  const names = new Map(b.items.map(i => [i.id, i]));
+  const working = b.active.map(a => `<div class="row"><span class="id">${safe(a.id)}</span><div><p>${safe(names.get(a.id)?.summary || a.id)}</p><div class="meta"><b>${safe(a.agent)}</b>${a.away ? " on another computer" : ""} · since ${safe(a.since)}${a.files.length ? ` · ${a.files.slice(0, 4).map(safe).join(", ")}${a.files.length > 4 ? ` and ${a.files.length - 4} more` : ""}` : ""}</div></div><span class="tag go">Working</span></div>`).join("");
+  const u = data.update, runs = data.runs;
+  const updateState = {available: "warn", waiting: "warn", failed: "bad", unreachable: "off"}[u.status] || "";
+  const lead = [b.active.length ? `${count(b.active.length, "item is", "items are")} in progress` : "Nobody is working right now", waiting.length ? `${count(waiting.length, "item waits", "items wait")} for your yes` : "nothing waits for you"].join(", ") + ".";
+  byId("overview").innerHTML = `<h1>${safe(data.name)}</h1><p class="lead">${lead}</p>
+  <div class="cols"><div class="stack">
+  ${waiting.length ? card("Needs your yes", waiting.length > 1 && isLive ? `<button class="link" data-all>Approve all ${waiting.length}</button>` : "", waiting.slice(0, 8).map(i => itemRow(i, yes(i.id))).join("") + (waiting.length > 8 ? `<p class="none"><button class="link" data-go="yes">See all ${waiting.length}</button></p>` : "")) : ""}
+  ${card("Working now", b.active.length ? count(new Set(b.active.map(a => a.agent)).size, "agent", "agents") : "", working || `<p class="none">When an agent claims work, you see here who does what.</p>`)}
+  ${card("Ready to start", ready.length ? `<button class="link" data-go="approved">${count(ready.length, "item", "items")}</button>` : "", ready.slice(0, 5).map(i => itemRow(i, tagOf(i))).join("") || `<p class="none">No approved work is waiting. Ask an agent for something, or approve a proposal.</p>`)}
+  </div><div class="stack">
+  ${card("Brain", `version ${safe(data.version)}`, `<div class="status"><i class="dot ${updateState}"></i><div>${safe(u.said)}${u.checked ? `<small>Looked ${ago(u.checked)}</small>` : ""}</div>${isLive ? `<button class="btn ${u.status === "available" ? "main" : ""}" data-update>${u.status === "available" ? "Update" : "Look now"}</button>` : ""}</div>
+  <div class="status"><i class="dot ${data.live.problem ? "warn" : data.live.on ? "" : "off"}"></i><div>${data.live.problem ? "Other computers cannot be reached" : data.live.on ? "Shared live between computers" : "Only on this computer"}<small>${data.live.problem ? safe(data.live.problem) : data.live.on ? "Claims and backlog go through the Git remote" : "Add a Git remote to share claims and the backlog"}</small></div></div>
+  ${runs.map(r => `<div class="status"><i class="dot"></i><div>Autonomous run: ${r.all - r.open} of ${count(r.all, "task", "tasks")} done<small>${r.keep_going ? "Keeps going until you stop it" : "Ends when the tasks are done"}${r.until ? `, at the latest ${safe(r.until.replace("T", " "))}` : ""}</small></div></div>`).join("")}`)}
+  ${card("Just finished", b.closed_total ? `${b.closed_total} in total` : "", b.closed.slice(0, 7).map(c => `<div class="row"><span class="id">${safe(c.id)}</span><div><p>${safe(c.summary)}</p><div class="meta">${safe(c.date)}${c.result === "done" ? "" : ` · ${safe(c.result)}`}</div></div></div>`).join("") || `<p class="none">Finished work appears here.</p>`)}
+  </div></div>`;
+}
+
+function ago(seconds) {
+  const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
+  return minutes < 2 ? "just now" : minutes < 90 ? `${minutes} minutes ago` : minutes < 2880 ? `${Math.round(minutes / 60)} hours ago` : `${Math.round(minutes / 1440)} days ago`;
+}
+
+const segments = (choices, now, name) => `<div class="seg" role="group">${choices.map(([v, label]) => `<button data-${name}="${safe(v)}" aria-pressed="${String(v) === String(now)}">${safe(label)}</button>`).join("")}</div>`;
+
+function backlog() {
+  const items = data.backlog.items, some = {all: () => true, yes: waits, approved: i => i.status === "approved", busy: i => i.status === "in progress", hold: i => i.status === "on hold"};
+  if (!byId("find")) {
+    byId("backlog").innerHTML = `<h1>Backlog</h1><p class="lead">Everything that is open, proposed or finished. Ask any agent to add something.</p><div class="tools"><div id="filter"></div><input class="field" id="find" type="search" placeholder="Search the backlog" aria-label="Search the backlog"></div><div id="found"></div>`;
+    byId("find").oninput = e => { look.text = e.target.value; backlog(); };
+  }
+  byId("filter").innerHTML = segments([["all", "Open"], ["yes", "Needs your yes"], ["approved", "Approved"], ["busy", "In progress"], ["hold", "On hold"], ["closed", "Finished"]], look.status, "status");
+  const has = text => look.text.toLowerCase().split(/\s+/).every(w => text.toLowerCase().includes(w));
+  if (look.status === "closed") {
+    const hits = data.backlog.closed.filter(c => has(Object.values(c).join(" ")));
+    byId("found").innerHTML = card("Finished", `${hits.length} shown`, hits.map(c => `<div class="row"><span class="id">${safe(c.id)}</span><div><p>${safe(c.summary)}</p><div class="meta">${safe(c.type)} · ${safe(c.date)}</div></div><span class="tag">${safe(c.result)}</span></div>`).join("") || `<p class="none">Nothing found.</p>`);
+    return;
+  }
+  const hits = items.filter(some[look.status]).filter(i => has([i.id, i.summary, i.where, i.type, i.agent, i.to].join(" ")));
+  byId("found").innerHTML = card("Open items", `${hits.length} of ${items.length}`, hits.map(i => itemRow(i, waits(i) ? yes(i.id) : tagOf(i))).join("") || `<p class="none">${items.length ? "Nothing fits this filter." : "The backlog is empty."}</p>`);
+}
+
+function knowledge() {
+  const k = data.knowledge, own = list => [...list].sort((a, b) => b.own - a.own);
+  const line = (head, text, end) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><p><b>${safe(head)}</b></p><div class="meta">${safe(text)}</div></div><div>${end || ""}</div></div>`;
+  const skill = s => line(s.name, s.text, s.own ? `<span class="tag go">Made here</span>` : "");
+  const pages = {
+    lessons: ["Lessons", k.lessons.map(l => line(l.what, l.do, l.date)), "What went wrong once and should not come back appears here."],
+    decisions: ["Your decisions", k.decisions.map(d => line(d.subject, [d.decision, d.why].filter(Boolean).join(" Why: "), d.date)), "Decisions that you make for later work appear here."],
+    skills: ["Skills", own(k.skills).map(skill), "No skills."],
+    roles: ["Roles", own(k.roles).map(skill), "No roles."],
+    models: ["Models and tools seen here", k.models.map(m => line(m.name, m.values.join(", "))), "Each model or tool that works here is recorded, and a new model gets a check."]
+  };
+  const [title, list, empty] = pages[look.knowledge];
+  byId("knowledge").innerHTML = `<h1>Knowledge</h1><p class="lead">What the agents learned in this project, and the skills they read before they work.</p><div class="tools">${segments(Object.keys(pages).map(p => [p, {lessons: "Lessons", decisions: "Decisions", skills: "Skills", roles: "Roles", models: "Models"}[p]]), look.knowledge, "knowledge")}</div>${card(title, String(list.length), list.join("") || `<p class="none">${empty}</p>`)}`;
+}
+
+function control(e) {
+  const off = isLive ? "" : "disabled", name = safe(e.name), split = String(e.value).split(/:\s*(.*)/s), choice = split[0], limit = split[1] || "";
+  if (e.kind === "switch") return [`<button class="switch" role="switch" aria-checked="${e.value === true || typeof e.value === "string"}" aria-label="${safe(e.title)}" data-switch="${name}" ${off}></button>`, ""];
+  if (e.kind === "number") return [`<input class="field num" type="number" min="0" max="3650" value="${safe(e.value)}" aria-label="${safe(e.title)}" data-number="${name}" ${off}>`, ""];
+  if (e.kind === "lines") return ["", `<div class="wide"><textarea class="field" data-lines="${name}" aria-label="${safe(e.title)}" placeholder="The build passes" ${off}>${safe((e.value || []).join("\n"))}</textarea><button class="btn" data-save="${name}" ${off}>Save</button></div>`];
+  if (e.kind === "choice") return [segments(e.choices, e.value, "choice").replaceAll("<button ", `<button data-for="${name}" ${off} `), ""];
+  const open = choice === "allow" || drafts.has(e.name);
+  const extra = open ? `<div class="wide"><input class="field" data-limit="${name}" value="${safe(limit)}" aria-label="Limit for: ${safe(e.title)}" placeholder="${e.kind === "money" ? "at most 20 euro per run" : "Limit, for example: only the test site (may stay empty)"}" ${off}><button class="btn" data-savelimit="${name}" ${off}>Save limit</button></div>` : "";
+  return [segments(e.choices, open ? "allow" : choice, "may").replaceAll("<button ", `<button data-for="${name}" ${off} `), extra];
+}
+
+const drafts = new Set();
+const entry = name => data.settings.flatMap(g => g.entries).find(e => e.name === name);
+function settings() {
+  byId("settings").innerHTML = `<h1>Settings</h1><p class="lead">For this project. A change is saved at once in Brain/project.json and holds from the next command of each agent. Commit that file to give other computers the same settings.</p><div class="stack">${data.settings.map(g => card(safe(g.title), g.title === "Autonomous runs" ? "What an agent may do when it works without you" : "", g.entries.map(e => {
+    const [side, below] = control(e), changed = JSON.stringify(e.value) !== JSON.stringify(e.default);
+    return `<div class="setting"><div><b>${safe(e.title)}</b>${changed && isLive ? `<button class="link reset" data-reset="${safe(e.name)}">Back to default</button>` : ""}<p>${safe(e.why)}</p></div><div>${side}</div>${below}</div>`;
+  }).join(""))).join("")}</div>`;
+}
+
+async function saveLimit(name) {
+  const text = document.querySelector(`[data-limit="${name}"]`).value.trim();
+  if (entry(name).kind === "money" && !/\d/.test(text)) return toast("Name the highest amount with its currency, for example: at most 20 euro per run", true);
+  drafts.add(name);
+  if (await save(name, text ? `allow: ${text}` : "allow")) { drafts.delete(name); settings(); }
+}
+const save = (name, value) => act("/api/setting", {name, value}, "Saved");
+document.addEventListener("click", event => {
+  const b = event.target.closest("button");
+  if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.tab) show(d.tab);
+  else if (d.approve) { b.disabled = true; act("/api/approve", {ids: [d.approve]}, `${d.approve} is approved`); }
+  else if ("all" in d) { const ids = needsYes().map(i => i.id); b.disabled = true; act("/api/approve", {ids}, `${ids.length} items are approved`); }
+  else if (d.go) { look.status = d.go; show("backlog"); }
+  else if (d.status) { look.status = d.status; backlog(); }
+  else if (d.knowledge) { look.knowledge = d.knowledge; knowledge(); }
+  else if ("update" in d) { b.disabled = true; b.textContent = "Looking…"; act("/api/update", {}); }
+  else if (d.switch) save(d.switch, b.getAttribute("aria-checked") !== "true");
+  else if (d.choice) save(d.for, {true: true, false: false}[d.choice] ?? d.choice);
+  else if (d.may) {
+    if (d.may === "allow" && entry(d.for).kind === "money") { drafts.add(d.for); settings(); document.querySelector(`[data-limit="${d.for}"]`).focus(); }
+    else { drafts.delete(d.for); save(d.for, d.may); }
+  }
+  else if (d.save) save(d.save, document.querySelector(`[data-lines="${d.save}"]`).value.split("\n").map(s => s.trim()).filter(Boolean));
+  else if (d.savelimit) { saveLimit(d.savelimit); }
+  else if (d.reset) { drafts.delete(d.reset); save(d.reset, entry(d.reset).default); }
+});
+document.addEventListener("change", event => { const name = event.target.dataset.number; if (name) save(name, Number(event.target.value)); });
+document.addEventListener("keydown", event => { if (event.key === "Enter" && event.target.dataset.limit) document.querySelector(`[data-savelimit="${event.target.dataset.limit}"]`).click(); });
+
+async function code() {
+  if (codeStarted) return;
+  if (!isLive) { byId("code").innerHTML = `<div class="view"><h1>Code map</h1><p class="lead">The map needs the live page. Start an agent in this project, or run <b>python Brain/tools/brain.py hub</b>.</p></div>`; return; }
+  codeStarted = true;
+  byId("code").innerHTML = `<div class="view"><h1>Code map</h1><p class="lead">Reading the code. The first time takes longest.</p></div>`;
+  try {
+    const found = await call("/api/code");
+    if (!found.files.length) { codeStarted = false; byId("code").innerHTML = `<div class="view"><h1>Code map</h1><p class="lead">This project has no code that the map knows.</p></div>`; return; }
+    byId("code").innerHTML = `<div class="bar"><h1>Code map</h1><div id="crumbs"></div><label id="toggle"><input type="checkbox" id="showdev"> Show editor and test code</label><div id="searchbox"><input class="field" id="search" placeholder="Search a type, file or folder" aria-label="Search the code" autocomplete="off"><div id="results"></div></div></div><div class="map"><aside id="side"></aside><section id="stage"><svg id="svg" role="img" aria-label="Map of the code"><g id="vp"></g></svg><div id="legend"></div><div id="hint">Drag to move, wheel to zoom, double-click to open</div></section><aside id="info"></aside></div>`;
+    startCodeMap(found);
+  } catch (error) { codeStarted = false; byId("code").innerHTML = `<div class="view"><h1>Code map</h1><p class="lead">${safe(error.message)}</p></div>`; }
+}
+
+const views = {overview, backlog, code, knowledge, settings};
+function frame() {
+  document.title = `${data.name} · Brain Hub`;
+  byId("project").textContent = data.name;
+  byId("version").textContent = `Brain ${data.version}`;
+  const n = needsYes().length;
+  byId("nav").innerHTML = TABS.map(([id, label]) => `<button data-tab="${id}" ${id === tab ? 'aria-current="page"' : ""}>${label}${id === "backlog" && n ? `<i title="Needs your yes">${n}</i>` : ""}</button>`).join("");
+  byId("live-dot").className = `dot ${!isLive || lost ? "off" : ""}`;
+  byId("live-text").textContent = !isLive ? "Saved copy" : lost ? "No contact" : "Live";
+}
+function editing() { const a = document.activeElement; return tab === "settings" && a && /INPUT|TEXTAREA/.test(a.tagName) || drafts.size > 0 && tab === "settings"; }
+function paint(force) {
+  const spot = document.activeElement?.dataset?.tab;
+  frame();
+  if (spot) document.querySelector(`[data-tab="${spot}"]`)?.focus();
+  if (force || !editing()) views[tab]();
+}
+function show(id) {
+  tab = views[id] ? id : "overview";
+  for (const [name] of TABS) byId(name).hidden = name !== tab;
+  history.replaceState(null, "", `#${tab}`);
+  paint(true);
+  if (id !== "code") scrollTo(0, 0);
+}
+function banner(text, button) {
+  byId("banner").hidden = !text;
+  byId("banner").innerHTML = text ? `<span>${safe(text)}</span>${button || ""}` : "";
+}
+
+const channel = isLive && "BroadcastChannel" in window ? new BroadcastChannel(`brain-hub-${START.key}`) : null;
+function step_aside() {
+  aside = true;
+  banner("The Hub is open in a newer tab. You can close this one.", `<button class="btn" id="here">Use this one</button>`);
+  byId("here").onclick = () => location.reload();
+}
+if (channel) { channel.onmessage = step_aside; channel.postMessage("newer"); }
+
+async function poll() {
+  if (aside) return;
+  try {
+    const fresh = await call("/api/state");
+    if (lost) { lost = false; banner(""); frame(); }
+    if (fresh.stamp !== START.state.stamp) return location.reload();
+    if (JSON.stringify(fresh) !== JSON.stringify(data)) { data = fresh; paint(false); }
+  } catch { if (!lost) { lost = true; frame(); banner("No contact with the Brain, so this is the last known state. It comes back when an agent starts in this project."); } }
+  setTimeout(poll, document.hidden && !lost ? 45000 : 5000);
+}
+
+theme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => theme());
+show(location.hash.slice(1) || "overview");
+if (isLive) addEventListener("pagehide", () => { if (!aside) fetch("/api/left", {method: "POST", keepalive: true, headers: {"X-Hub-Key": START.key}, body: "{}"}).catch(() => null); });
+if (isLive) setTimeout(poll, 5000);
+else {
+  banner("This is a saved copy.", START.live ? `<a class="btn" href="${safe(START.live)}">Open the live page</a>` : "");
+  if (START.live) fetch(new URL("/api/alive", START.live), {mode: "no-cors"}).then(() => location.replace(START.live + location.hash), () => banner("This is a saved copy. For the live page with settings, start an agent in this project or run: python Brain/tools/brain.py hub"));
+}
+
+function startCodeMap(D) {
+const ROLE_COLORS = {Class:"#6fb3ff",Function:"#f0b35a",Script:"#c9ced8",Constant:"#b58cff",Test:"#7fd18b",Enum:"#e58f8f",Interface:"#5fd0c8",Struct:"#d7c36b"};
+const T = new Map(D.types.map(t => [t.id, t]));
+const F = new Map(D.files.map(f => [f.path, f]));
+const S = new Map(D.systems.map(s => [s.name, s]));
+const outE = new Map(), inE = new Map();
+for (const e of D.edges) {
+  if (!outE.has(e.from)) outE.set(e.from, []);
+  if (!inE.has(e.to)) inE.set(e.to, []);
+  outE.get(e.from).push(e); inE.get(e.to).push(e);
+}
+const filesBySys = new Map();
+for (const f of D.files) { if (!filesBySys.has(f.system)) filesBySys.set(f.system, []); filesBySys.get(f.system).push(f); }
+const state = {system: null, selected: null, open: new Set(), dev: false};
+const PALETTE = ["#f0b35a","#6fb3ff","#ff7a7a","#b58cff","#5fd0c8","#7fd18b","#e58fd0","#d7c36b"];
+const AREA_COLORS = {};
+const areaCount = {};
+for (const sy of D.systems) { const a = sy.name.split("/")[0]; areaCount[a] = (areaCount[a] || 0) + 1; }
+Object.keys(areaCount).sort((a, b) => areaCount[b] - areaCount[a]).slice(0, PALETTE.length).forEach((a, i) => { AREA_COLORS[a] = a === "Editor" ? "#8a93a3" : PALETTE[i]; });
+const areaOf = name => { const a = name.split("/")[0]; return a === "Editor" || AREA_COLORS[a] || areaCount[a] > 1 ? a : "Other"; };
+const areaColor = name => AREA_COLORS[areaOf(name)] || "#d7c36b";
+const isDev = name => areaOf(name) === "Editor" || /(^|\/)tests?(\/|$)/i.test(name);
+const visibleSystems = () => D.systems.filter(s => state.dev || !isDev(s.name));
+const el = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const NS = "http://www.w3.org/2000/svg";
+let view = {x: 0, y: 0, k: 1};
+
+function layout(nodes, links, w, h) {
+  const n = nodes.length;
+  if (!n) return;
+  const area = w * h, k = Math.sqrt(area / n) * 0.75;
+  const groups = [...new Set(nodes.map(d => d.group || ""))];
+  const anchor = new Map(groups.map((g, i) => { const a = 2 * Math.PI * i / groups.length; return [g, groups.length > 1 ? {x: w / 2 + w * 0.3 * Math.cos(a), y: h / 2 + h * 0.3 * Math.sin(a)} : {x: w / 2, y: h / 2}]; }));
+  nodes.forEach((d, i) => { const c = anchor.get(d.group || ""), a = 2 * Math.PI * i / n; d.x = c.x + 40 * Math.cos(a); d.y = c.y + 40 * Math.sin(a); });
+  const idx = new Map(nodes.map((d, i) => [d.id, i]));
+  let t = w / 8;
+  for (let it = 0; it < 350; it++) {
+    const dx = new Float64Array(n), dy = new Float64Array(n);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let vx = nodes[i].x - nodes[j].x, vy = nodes[i].y - nodes[j].y;
+      let d2 = vx * vx + vy * vy || 0.01, d = Math.sqrt(d2);
+      if (d > 3 * k) continue;
+      const min = nodes[i].r + nodes[j].r + 24;
+      const f = k * k / d + (d < min ? (min - d) * 4 : 0);
+      dx[i] += vx / d * f; dy[i] += vy / d * f; dx[j] -= vx / d * f; dy[j] -= vy / d * f;
+    }
+    for (const l of links) {
+      const a = idx.get(l.a), b = idx.get(l.b);
+      const vx = nodes[a].x - nodes[b].x, vy = nodes[a].y - nodes[b].y, d = Math.sqrt(vx * vx + vy * vy) || 0.01;
+      const f = d * d / k * Math.min(2, 0.4 + Math.log2(1 + l.w) * 0.25);
+      dx[a] -= vx / d * f; dy[a] -= vy / d * f; dx[b] += vx / d * f; dy[b] += vy / d * f;
+    }
+    for (let i = 0; i < n; i++) {
+      const c = anchor.get(nodes[i].group || "");
+      dx[i] += (c.x - nodes[i].x) * 0.03 * k / 10; dy[i] += (c.y - nodes[i].y) * 0.03 * k / 10;
+      const d = Math.sqrt(dx[i] * dx[i] + dy[i] * dy[i]) || 0.01, m = Math.min(d, t);
+      nodes[i].x += dx[i] / d * m; nodes[i].y += dy[i] / d * m;
+    }
+    t *= 0.985;
+  }
+}
+
+function ringOutside(nodes, w, h) {
+  const inner = nodes.filter(n => !n.dim), outer = nodes.filter(n => n.dim);
+  if (!inner.length || !outer.length) return;
+  const cx = inner.reduce((t, n) => t + n.x, 0) / inner.length, cy = inner.reduce((t, n) => t + n.y, 0) / inner.length;
+  const R = Math.max(...inner.map(n => Math.hypot(n.x - cx, n.y - cy) + n.r)) + 140;
+  outer.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+  outer.forEach((n, i) => { const a = 2 * Math.PI * i / outer.length; n.x = cx + R * Math.cos(a); n.y = cy + R * Math.sin(a); });
+}
+
+function clusterLayout(nodes, w, h) {
+  const byGroup = new Map();
+  for (const n of nodes) { if (!byGroup.has(n.group)) byGroup.set(n.group, []); byGroup.get(n.group).push(n); }
+  const clusters = [...byGroup.entries()].map(([name, items]) => {
+    items.sort((a, b) => b.r - a.r || a.id.localeCompare(b.id));
+    const gap = 26 + Math.max(...items.map(i => i.r));
+    items.forEach((n, i) => { const a = i * 2.39996, r = gap * Math.sqrt(i) * 0.95; n.x = r * Math.cos(a); n.y = r * Math.sin(a); });
+    const R = Math.max(...items.map(n => Math.hypot(n.x, n.y) + n.r)) + 30;
+    return {name, items, R};
+  }).sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name));
+  clusters.sort((a, b) => b.R - a.R || a.name.localeCompare(b.name));
+  const pad = 70, total = clusters.reduce((t, c) => t + (2 * c.R + pad) ** 2, 0);
+  const rowWidth = Math.max(2 * clusters[0].R + pad, Math.sqrt(total * w / h));
+  const labels = [];
+  let x = 0, y = 0, rowH = 0;
+  for (const c of clusters) {
+    const size = 2 * c.R + pad;
+    if (x > 0 && x + size > rowWidth) { x = 0; y += rowH; rowH = 0; }
+    const cx = x + size / 2, cy = y + size / 2;
+    for (const n of c.items) { n.x += cx; n.y += cy; }
+    labels.push({name: c.name, y: cy - c.R - 8, R: c.R, cx, cy});
+    x += size; rowH = Math.max(rowH, size);
+  }
+  return labels;
+}
+
+function svgEl(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function graphOverview() {
+  const shown = visibleSystems(), names = new Set(shown.map(s => s.name));
+  const nodes = shown.map(s => ({id: s.name, label: `${s.name.includes("/") ? s.name.slice(s.name.indexOf("/") + 1) : s.name} (${s.files})`, r: 8 + Math.sqrt(s.files) * 4, color: areaColor(s.name), kind: "system", group: areaOf(s.name)}));
+  const links = [], seen = new Set();
+  for (const s of shown) {
+    const deps = s.depends.filter(([to]) => names.has(to));
+    const keep = state.selected && state.selected.id === s.name ? deps : deps.slice(0, 3);
+    for (const [to, w] of keep) { const key = s.name + ">" + to; if (!seen.has(key)) { seen.add(key); links.push({a: s.name, b: to, w, kind: "uses"}); } }
+  }
+  if (state.selected && names.has(state.selected.id)) {
+    for (const s of shown) for (const [to, w] of s.depends) if (to === state.selected.id && !seen.has(s.name + ">" + to)) { seen.add(s.name + ">" + to); links.push({a: s.name, b: to, w, kind: "uses"}); }
+  }
+  return {nodes, links};
+}
+
+function graphSystem(name) {
+  const own = D.types.filter(t => t.system === name);
+  const ownIds = new Set(own.map(t => t.id));
+  const ext = new Map();
+  const links = [];
+  for (const t of own) {
+    for (const e of (outE.get(t.id) || []).concat(inE.get(t.id) || [])) {
+      const other = e.from === t.id ? e.to : e.from;
+      if (!ownIds.has(other)) ext.set(other, (ext.get(other) || 0) + e.weight);
+    }
+  }
+  const keepExt = new Set([...ext.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(x => x[0]));
+  const ids = new Set([...ownIds, ...keepExt]);
+  for (const e of D.edges) if (ids.has(e.from) && ids.has(e.to) && (ownIds.has(e.from) || ownIds.has(e.to))) links.push({a: e.from, b: e.to, w: e.weight, kind: e.kind});
+  const deg = new Map();
+  for (const l of links) { deg.set(l.a, (deg.get(l.a) || 0) + 1); deg.set(l.b, (deg.get(l.b) || 0) + 1); }
+  const nodes = [...ids].map(id => {
+    const t = T.get(id), inside = ownIds.has(id);
+    return {id, label: inside ? t.name : `${t.name} · ${t.system}`, r: (inside ? 9 : 6) + Math.sqrt(deg.get(id) || 0) * 2.2, color: ROLE_COLORS[t.role] || "#c9ced8", kind: "type", dim: !inside};
+  });
+  return {nodes, links};
+}
+
+let cache = {key: null, g: null};
+function draw() {
+  const svg = el("svg"), vp = el("vp");
+  vp.innerHTML = "";
+  const box = svg.getBoundingClientRect();
+  const w = Math.max(600, box.width), h = Math.max(400, box.height);
+  const key = (state.system || "*") + "|" + state.dev + "|" + w + "x" + h;
+  const fresh = state.system ? graphSystem(state.system) : graphOverview();
+  let g = fresh;
+  if (cache.key === key) {
+    const old = new Map(cache.g.nodes.map(n => [n.id, n]));
+    fresh.nodes.forEach(n => { const o = old.get(n.id); if (o) { n.x = o.x; n.y = o.y; } });
+  } else {
+    fresh.areas = state.system ? null : clusterLayout(fresh.nodes, w, h);
+    if (state.system) { layout(fresh.nodes, fresh.links, w, h); ringOutside(fresh.nodes, w, h); }
+    cache = {key, g: fresh};
+    fitView(fresh.nodes, w, h, fresh.areas);
+  }
+  const pos = new Map(g.nodes.map(n => [n.id, n]));
+  for (const a of (cache.g.areas || [])) {
+    svgEl("circle", {cx: a.cx, cy: a.cy, r: a.R, fill: areaColor(a.name), "fill-opacity": 0.06, stroke: areaColor(a.name), "stroke-opacity": 0.35}, vp);
+    const t = svgEl("text", {x: a.cx, y: a.y, "text-anchor": "middle", style: `font-size:22px;font-weight:600;fill:${areaColor(a.name)}`}, vp);
+    t.textContent = a.name;
+  }
+  const maxW = Math.max(1, ...g.links.map(l => l.w));
+  const hot = state.selected ? state.selected.id : null;
+  for (const l of g.links) {
+    const a = pos.get(l.a), b = pos.get(l.b);
+    const cls = "e" + (l.kind === "inherits" ? " inh" : "") + (hot && (l.a === hot || l.b === hot) ? " hot" : "");
+    svgEl("line", {x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: cls, "stroke-width": 1 + 4 * Math.log1p(l.w) / Math.log1p(maxW), "stroke-opacity": hot && !(l.a === hot || l.b === hot) ? 0.25 : 0.8}, vp);
+  }
+  for (const n of g.nodes) {
+    const gr = svgEl("g", {class: "node" + (n.dim ? " dim" : "") + (hot === n.id ? " sel" : ""), transform: `translate(${n.x},${n.y})`}, vp);
+    svgEl("circle", {r: n.r, fill: n.color}, gr);
+    const tx = svgEl("text", {x: n.r + 6, y: 5}, gr);
+    tx.textContent = n.label;
+    gr.addEventListener("click", ev => { ev.stopPropagation(); n.kind === "system" ? selectSystem(n.id) : selectType(n.id); });
+    gr.addEventListener("dblclick", ev => { ev.stopPropagation(); if (n.kind === "system") openSystem(n.id); else openSystem(T.get(n.id).system, n.id); });
+  }
+  applyView();
+  renderLegend();
+}
+
+function fitView(nodes, w, h, areas) {
+  if (!nodes.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of nodes) { x0 = Math.min(x0, n.x - n.r); y0 = Math.min(y0, n.y - n.r - 40); x1 = Math.max(x1, n.x + n.r + 7 * n.label.length); y1 = Math.max(y1, n.y + n.r); }
+  for (const a of areas || []) { x0 = Math.min(x0, a.cx - a.R); x1 = Math.max(x1, a.cx + a.R); y0 = Math.min(y0, a.y - 30); y1 = Math.max(y1, a.cy + a.R); }
+  const k = Math.min(1.6, Math.max(0.2, Math.min((w - 40) / (x1 - x0), (h - 130) / (y1 - y0))));
+  view = {k, x: (w - (x1 - x0) * k) / 2 - x0 * k, y: 20 + (h - 130 - (y1 - y0) * k) / 2 - y0 * k};
+}
+
+function applyView() { el("vp").setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); }
+
+function renderLegend() {
+  el("legend").innerHTML = state.system
+    ? Object.entries(ROLE_COLORS).filter(([k]) => k !== "StateMachineBehaviour").map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("") + "<span>dashed = inherits · faded = other system</span>"
+    : Object.entries(AREA_COLORS).filter(([k]) => state.dev || k !== "Editor").map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("") + "<span><i style=\"background:#d7c36b\"></i>Other</span><span>size = files · line = strongest code links (click a system for all)</span>";
+}
+
+function crumbs() {
+  el("crumbs").innerHTML = `<a data-home>All systems</a>` + (state.system ? ` › ${esc(state.system)}` : "");
+  el("crumbs").querySelector("[data-home]").onclick = () => { state.system = null; state.selected = null; refresh(); infoOverview(); };
+}
+
+function sidebar() {
+  const side = el("side");
+  side.innerHTML = `<h3>Systems (${D.systems.length})</h3>`;
+  el("side").querySelector("h3").textContent = `Systems (${visibleSystems().length})`;
+  for (const s of visibleSystems()) {
+    const row = document.createElement("div");
+    row.className = "sys" + (state.system === s.name ? " on" : "");
+    row.innerHTML = `<span>${state.open.has(s.name) ? "▾" : "▸"} ${esc(s.name)}</span><small>${s.files}</small>`;
+    row.onclick = () => { state.open.has(s.name) ? state.open.delete(s.name) : state.open.add(s.name); openSystem(s.name); };
+    side.appendChild(row);
+    if (state.open.has(s.name)) {
+      const box = document.createElement("div");
+      box.className = "files";
+      for (const f of filesBySys.get(s.name) || []) {
+        const file = f.path.split("/").pop();
+        const names = f.types.map(id => T.get(id).name).join(", ");
+        const d = document.createElement("div");
+        d.innerHTML = `<b>${esc(file)}</b>${names && names + ".cs" !== file ? " · " + esc(names) : ""}`;
+        d.onclick = ev => { ev.stopPropagation(); f.types.length ? openSystem(s.name, f.types[0]) : infoFile(f); };
+        box.appendChild(d);
+      }
+      side.appendChild(box);
+    }
+  }
+}
+
+function list(items, render) { return `<div class="list">${items.map(render).join("") || "<small>none</small>"}</div>`; }
+
+function pathBlock(p) { return `<div class="path"><span>${esc(p)}</span><button data-copy="${esc(p)}">Copy</button></div>`; }
+
+function wire() {
+  for (const b of el("info").querySelectorAll("[data-copy]")) b.onclick = () => navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy);
+  for (const d of el("info").querySelectorAll("[data-type]")) d.onclick = () => { const t = T.get(d.dataset.type); openSystem(t.system, t.id); };
+  for (const d of el("info").querySelectorAll("[data-sys]")) d.onclick = () => openSystem(d.dataset.sys);
+}
+
+function assetsBlock(paths) {
+  const groups = {Scenes: [], Prefabs: [], "ScriptableObject assets": []};
+  for (const p of paths) (p.endsWith(".unity") ? groups.Scenes : p.endsWith(".prefab") ? groups.Prefabs : groups["ScriptableObject assets"]).push(p);
+  return Object.entries(groups).filter(([, v]) => v.length).map(([k, v]) => `<h3>${k} (${v.length})</h3>` + list(v.slice(0, 60), p => `<div title="${esc(p)}"><span>${esc(p.split("/").pop())}</span><small>${esc(p.split("/").slice(1, -1).join("/"))}</small></div>`) + (v.length > 60 ? `<small>+ ${v.length - 60} more</small>` : "")).join("") || "";
+}
+
+function infoOverview() {
+  const roles = {};
+  for (const t of D.types) roles[t.role] = (roles[t.role] || 0) + 1;
+  el("info").innerHTML = `<h2>Project overview</h2><div class="kv"><b>${D.systems.length}</b> systems · <b>${D.files.length}</b> files · <b>${D.types.length}</b> types · <b>${D.edges.length}</b> links</div>
+  <h3>Types by role</h3>${list(Object.entries(roles).sort((a, b) => b[1] - a[1]), ([k, v]) => `<div><span><span class="tag" style="background:${ROLE_COLORS[k] || "#ccc"}">${k}</span></span><small>${v}</small></div>`)}
+  <h3>Largest systems</h3>${list([...visibleSystems()].sort((a, b) => b.files - a.files).slice(0, 12), s => `<div data-sys="${esc(s.name)}"><span>${esc(s.name)}</span><small>${s.files} files</small></div>`)}
+  <h3>How to read</h3><div class="kv">Each circle is a system (a code folder). A line means code in one system names types of the other. Click a system to see its links, double-click to open it and see its classes.</div>`;
+  wire();
+}
+
+function selectSystem(name) {
+  state.selected = {id: name, kind: "system"};
+  const s = S.get(name);
+  const assets = new Set();
+  for (const f of filesBySys.get(name) || []) f.assets.forEach(a => assets.add(a));
+  el("info").innerHTML = `<h2>${esc(name)}</h2><div class="kv"><b>${s.files}</b> files · <b>${s.types}</b> types · <b>${s.loc}</b> lines${s.assets ? ` · <b>${s.assets}</b> Unity assets` : ""}</div>
+  <p><button data-open>Open system</button></p>
+  <h3>Main types</h3>${list(s.top, id => `<div data-type="${esc(id)}"><span>${esc(T.get(id).name)}</span><small>${T.get(id).role}</small></div>`)}
+  <h3>Depends on</h3>${list(s.depends.slice(0, 15), ([k, w]) => `<div data-sys="${esc(k)}"><span>${esc(k)}</span><small>${w}</small></div>`)}
+  <h3>Used by</h3>${list(s.usedBy.slice(0, 15), ([k, w]) => `<div data-sys="${esc(k)}"><span>${esc(k)}</span><small>${w}</small></div>`)}
+  ${assetsBlock([...assets].sort())}`;
+  el("info").querySelector("[data-open]").onclick = () => openSystem(name);
+  wire();
+  draw();
+}
+
+function selectType(id) {
+  state.selected = {id, kind: "type"};
+  const t = T.get(id), f = F.get(t.file);
+  const uses = (outE.get(id) || []).slice().sort((a, b) => b.weight - a.weight);
+  const used = (inE.get(id) || []).slice().sort((a, b) => b.weight - a.weight);
+  el("info").innerHTML = `<h2>${esc(t.name)}</h2>
+  <div><span class="tag" style="background:${ROLE_COLORS[t.role] || "#ccc"}">${t.role}</span> <span class="kv">${t.kind}${t.ns ? " in <b>" + esc(t.ns) + "</b>" : ""}</span></div>
+  ${pathBlock(t.file + ":" + t.line)}
+  <div class="kv">System: <a style="color:var(--accent);cursor:pointer" data-sys="${esc(t.system)}">${esc(t.system)}</a> · ${f.loc} lines${t.bases.length ? " · based on <b>" + esc(t.bases.join(", ")) + "</b>" : ""}</div>
+  <h3>Uses (${uses.length})</h3>${list(uses, e => `<div data-type="${esc(e.to)}"><span>${esc(T.get(e.to).name)}</span><small>${e.kind === "inherits" ? "inherits" : e.weight + "×"} · ${esc(T.get(e.to).system)}</small></div>`)}
+  <h3>Used by (${used.length})</h3>${list(used, e => `<div data-type="${esc(e.from)}"><span>${esc(T.get(e.from).name)}</span><small>${e.kind === "inherits" ? "inherits" : e.weight + "×"} · ${esc(T.get(e.from).system)}</small></div>`)}
+  ${assetsBlock(f.assets)}`;
+  wire();
+  draw();
+}
+
+function infoFile(f) {
+  el("info").innerHTML = `<h2>${esc(f.path.split("/").pop())}</h2>${pathBlock(f.path)}<div class="kv">No types found in this file.</div>${assetsBlock(f.assets)}`;
+  wire();
+}
+
+function openSystem(name, typeId) {
+  if (isDev(name) && !state.dev) { state.dev = true; el("showdev").checked = true; }
+  state.system = name;
+  state.open.add(name);
+  refresh();
+  if (typeId) selectType(typeId); else selectSystem(name);
+}
+
+function refresh() { crumbs(); sidebar(); draw(); }
+
+function search(q) {
+  const box = el("results");
+  q = q.trim().toLowerCase();
+  if (q.length < 2) { box.style.display = "none"; return; }
+  const hits = [];
+  for (const s of D.systems) if (s.name.toLowerCase().includes(q)) hits.push({label: s.name, sub: `system · ${s.files} files`, go: () => openSystem(s.name)});
+  for (const t of D.types) if (t.name.toLowerCase().includes(q)) hits.push({label: t.name, sub: `${t.role} · ${t.file}`, go: () => openSystem(t.system, t.id), score: t.name.toLowerCase() === q ? 0 : t.name.toLowerCase().startsWith(q) ? 1 : 2});
+  for (const f of D.files) if (!f.types.length && f.path.toLowerCase().includes(q)) hits.push({label: f.path.split("/").pop(), sub: f.path, go: () => infoFile(f)});
+  hits.sort((a, b) => (a.score ?? 0) - (b.score ?? 0));
+  box.innerHTML = "";
+  for (const h of hits.slice(0, 25)) {
+    const d = document.createElement("div");
+    d.innerHTML = `${esc(h.label)}<small>${esc(h.sub)}</small>`;
+    d.onclick = () => { box.style.display = "none"; el("search").value = ""; h.go(); };
+    box.appendChild(d);
+  }
+  box.style.display = hits.length ? "block" : "none";
+}
+
+(function interactions() {
+  const svg = el("svg");
+  let drag = null, moved = false;
+  svg.addEventListener("mousedown", e => { drag = {x: e.clientX - view.x, y: e.clientY - view.y}; moved = false; svg.classList.add("drag"); });
+  window.addEventListener("mousemove", e => { if (!drag) return; moved = true; view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; applyView(); });
+  window.addEventListener("mouseup", () => { drag = null; svg.classList.remove("drag"); });
+  svg.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const k = Math.min(4, Math.max(0.25, view.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k; applyView();
+  }, {passive: false});
+  el("search").addEventListener("input", e => search(e.target.value));
+  el("showdev").addEventListener("change", e => { state.dev = e.target.checked; if (state.system && isDev(state.system) && !state.dev) state.system = null; state.selected = null; refresh(); infoOverview(); });
+  svg.addEventListener("click", () => { if (!moved && state.selected) { state.selected = null; state.system ? selectSystem(state.system) : (infoOverview(), draw()); } });
+  el("search").addEventListener("keydown", e => { if (e.key === "Enter") { const first = el("results").firstChild; if (first) first.click(); } if (e.key === "Escape") el("results").style.display = "none"; });
+  window.addEventListener("resize", () => draw());
+})();
+
+refresh();
+infoOverview();
+}
+</script>
+</body>
+</html>

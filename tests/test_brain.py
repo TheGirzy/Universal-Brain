@@ -182,6 +182,8 @@ class Commit(Project):
 
     def test_a_copy_of_code_is_stopped(self):
         body = "".join(f"def function_number_{n}(value, other):\n    return value * {n} + other\n" for n in range(9))
+        facts = json.loads(self.text("Brain/project.json"))
+        self.put("Brain/project.json", json.dumps({**facts, "guards": {**facts["guards"], "tests": False}}))
         self.put("src/one.py", body)
         self.git("add", "-A")
         self.git("commit", "-qm", "one")
@@ -249,11 +251,141 @@ class Update(unittest.TestCase):
         self.assertIn("From Brain", (ours / "OPTIMIZATION.md").read_text(encoding="utf-8"))
         self.assertIn("From brain", (ours / ".update/RULES.md").read_text(encoding="utf-8"))
         self.assertEqual((ours / "PROJECT.md").read_text(encoding="utf-8"), "mine")
-        self.assertIn("changed here and in the new version", out.lower())
+        self.assertIn("on the same lines", out.lower())
         self.run_("resolved")
         self.assertFalse((ours / ".update").exists())
         self.assertNotIn("changed here and", self.run_("update").lower())
         self.assertIn("Brain/RULES.md", self.run_("learned"))
+
+    def commit(self):
+        for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-qm", "x")):
+            call(["git", *args], self.home)
+
+    def test_changes_on_other_lines_are_joined(self):
+        self.commit()
+        shutil.rmtree(self.root)
+        self.root.mkdir()
+        self.run_("init", "--packs", "design")
+        ours, theirs = self.root / "Brain/RULES.md", self.home / "brain/RULES.md"
+        ours.write_text(ours.read_text(encoding="utf-8") + "\n- Our own rule.\n", encoding="utf-8")
+        theirs.write_text(theirs.read_text(encoding="utf-8").replace("# Agent rules", "# New rules", 1), encoding="utf-8")
+        skill, new = self.root / "Brain/skills/design-review/SKILL.md", self.home / "packs/design/skills/design-review/SKILL.md"
+        skill.write_text(skill.read_text(encoding="utf-8") + "\nOur own step.\n", encoding="utf-8")
+        new.write_text(new.read_text(encoding="utf-8").replace("\n# ", "\n# New: ", 1), encoding="utf-8")
+        self.commit()
+        self.assertIn("joined", self.run_("update"))
+        for path, words in ((ours, ("# New rules", "Our own rule.")), (skill, ("# New: ", "Our own step."))):
+            for word in words:
+                self.assertIn(word, path.read_text(encoding="utf-8"))
+        self.assertFalse((self.root / "Brain/.update").exists())
+        self.assertIn("Brain/RULES.md", self.run_("learned"))
+
+    def test_what_the_project_removed_stays_removed(self):
+        (self.root / "Brain/OPTIMIZATION.md").unlink()
+        new = self.home / "brain/OPTIMIZATION.md"
+        new.write_text(new.read_text(encoding="utf-8") + "\nMore.\n", encoding="utf-8")
+        self.run_("update")
+        self.assertFalse((self.root / "Brain/OPTIMIZATION.md").exists())
+        self.assertFalse((self.root / "Brain/.update").exists())
+
+    def test_a_version_that_does_not_work_is_taken_back(self):
+        def files():
+            return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob("*") if p.is_file() and ".state" not in p.parts and "__pycache__" not in p.parts}
+        before = files()
+        (self.home / "brain/tools/session.py").write_text("broken(\n", encoding="utf-8")
+        (self.home / "brain/skills/fresh").mkdir()
+        (self.home / "brain/skills/fresh/SKILL.md").write_text("---\nname: fresh\ndescription: d\n---\nx\n", encoding="utf-8")
+        code, out = call([sys.executable, self.home / "install.py", "update", self.root], self.base)
+        self.assertEqual(code, 3, out)
+        self.assertIn("as it was before", out)
+        self.assertEqual(files(), before)
+
+    def test_an_older_folder_is_refused(self):
+        (self.home / "VERSION").write_text("0.0.1", encoding="utf-8")
+        for args in (("update", self.root), ("add-pack", self.root, "design")):
+            code, out = call([sys.executable, self.home / "install.py", *args], self.base)
+            self.assertEqual(code, 1, out)
+            self.assertIn("git pull", out)
+
+    def test_an_older_brain_is_replaced_and_nothing_gets_lost_unseen(self):
+        root = self.base / "old"
+        for name in ("Brain/RULES.md", "Brain/skills/mine/SKILL.md", "Tools/x.py", "CLAUDE.md"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(f"old {name}", encoding="utf-8")
+        adopt = lambda *more: call([sys.executable, self.home / "install.py", "adopt", root, *more], self.base)
+        call(["git", "init", "-q"], root)
+        self.assertIn("commit everything", adopt("--packs", "")[1])
+        self.assertEqual((root / "Brain/RULES.md").read_text(encoding="utf-8"), "old Brain/RULES.md")
+        for args in (("add", "-A"), ("commit", "-qm", "x")):
+            call(["git", *args], root)
+        code, out = adopt("--packs", "", "--also", "Tools")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((root / "Brain-old/RULES.md").read_text(encoding="utf-8"), "old Brain/RULES.md")
+        self.assertIn("old CLAUDE.md", (root / "CLAUDE.md").read_text(encoding="utf-8"))
+        steps = root / "Brain/work/move-old-brain/LIST.md"
+        text = steps.read_text(encoding="utf-8")
+        for name in ("Brain-old/RULES.md", "Brain-old/skills/mine/SKILL.md", "Tools/x.py"):
+            self.assertIn(name, text)
+        self.assertIn("3 open", adopt("--check")[1])
+        steps.write_text(text.replace("[ ]", "[x]"), encoding="utf-8")
+        self.assertIn("3 ticked without", adopt("--check")[1])
+        steps.write_text(text.replace("[ ]", "[x]").replace("->", "-> Brain/PROJECT.md"), encoding="utf-8")
+        self.assertEqual(adopt("--check")[0], 0)
+
+    def test_a_version_that_hangs_or_breaks_the_session_start_is_taken_back(self):
+        path = self.home / "brain/tools/session.py"
+        good = path.read_text(encoding="utf-8")
+        rules = (self.root / "Brain/RULES.md").read_bytes()
+        (self.home / "brain/RULES.md").write_text("new", encoding="utf-8")
+        for text in ("import time\ntime.sleep(60)\n" + good, good.replace("def welcome(", "def welcome(*a, **k):\n    nothing_like_this\n\n\ndef unused(")):
+            path.write_text(text, encoding="utf-8")
+            code, out = call([sys.executable, self.home / "install.py", "update", self.root], self.base, BRAIN_PATIENCE="6")
+            self.assertEqual(code, 3, out)
+            self.assertEqual((self.root / "Brain/RULES.md").read_bytes(), rules)
+
+    def test_what_changed_during_a_failed_update_stays(self):
+        sys.path.insert(0, str(HOME))
+        import install as installer
+        journal, path = installer.Journal(), self.base / "x"
+        path.write_bytes(b"old")
+        journal.note(path)
+        journal.wrote = {path: b"new"}
+        path.write_bytes(b"new")
+        self.assertEqual(journal.restore(), [])
+        self.assertEqual(path.read_bytes(), b"old")
+        path.write_bytes(b"new and mine")
+        self.assertEqual(journal.restore(), [path])
+        self.assertEqual(path.read_bytes(), b"new and mine")
+
+    def test_a_new_guard_of_a_pack_reaches_an_older_project(self):
+        self.run_("add-pack", "coding")
+        path = self.root / "Brain/project.json"
+        facts = json.loads(path.read_text(encoding="utf-8"))
+        del facts["guards"]["tests"]
+        path.write_text(json.dumps({**facts, "guards": {**facts["guards"], "duplicates": False}}), encoding="utf-8")
+        self.run_("update")
+        now = json.loads(path.read_text(encoding="utf-8"))["guards"]
+        self.assertEqual((now["tests"], now["duplicates"]), (True, False))
+
+    def test_git_keeps_every_file_of_the_brain(self):
+        for args in (("init", "-q"), ("config", "core.ignorecase", "true"), ("add", "-A")):
+            call(["git", *args], self.root)
+        kept = call(["git", "ls-files"], self.root)[1].splitlines()
+        for path in (self.home / "brain").rglob("*"):
+            name = "Brain/" + path.relative_to(self.home / "brain").as_posix()
+            if path.is_file() and not {".state", "__pycache__"} & set(path.parts):
+                self.assertIn(name, kept)
+
+    def test_a_folder_inside_a_larger_repository_keeps_its_commits(self):
+        inside = self.base / "big/part"
+        inside.mkdir(parents=True)
+        call(["git", "init", "-q"], inside.parent)
+        code, out = call([sys.executable, self.home / "install.py", "init", inside, "--packs", ""], self.base)
+        self.assertEqual(code, 0, out)
+        self.assertIn("larger Git repository", out)
+        for args in (("add", "-A"), ("commit", "-qm", "x")):
+            code, out = call(["git", *args], inside.parent)
+        self.assertEqual(code, 0, out)
 
     def test_a_pack_can_be_added_later_with_what_it_needs(self):
         self.run_("add-pack", "unity")

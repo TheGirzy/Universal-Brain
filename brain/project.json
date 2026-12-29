@@ -1,6 +1,9 @@
 {
   "approval_before_start": true,
   "share_live": true,
+  "auto_update": true,
+  "update_commit": true,
+  "open_hub": true,
   "best_practices_days": 30,
   "autonomous": {
     "money": "ask",
@@ -13,7 +16,8 @@
     "claims": true,
     "skills": true,
     "comments": true,
-    "duplicates": false
+    "duplicates": false,
+    "tests": false
   },
   "done_when": [],
   "checks": [],

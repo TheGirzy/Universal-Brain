@@ -23,11 +23,13 @@ It looks at the files and chooses the fitting packs. Choose them yourself with `
 
 **3. Let an agent set it up.** Open the project in any agent and say: **"Set up the Brain for this project."** It looks at the project, asks what it cannot know, and fills in `Brain/PROJECT.md`. Codex asks you once to trust the project and its hooks.
 
-**4. Commit the new files and push them.** A second computer or person then only clones or pulls your project. The Brain is inside it, and claims are shared from the first command on.
+**4. Look at the Brain Hub.** At the start of a session it opens in your browser: who works on what, what needs your yes, the code map, and all settings. You find it in your project as `Brain/Hub.html`.
+
+**5. Commit the new files and push them.** A second computer or person then only clones or pulls your project. The Brain is inside it, and claims are shared from the first command on.
 
 ## The defaults, and why
 
-You can change each one per project in `Brain/project.json`. [brain/SETTINGS.md](brain/SETTINGS.md) has every setting.
+You can change each one per project in the Brain Hub, under Settings, or in `Brain/project.json`. [brain/SETTINGS.md](brain/SETTINGS.md) has every setting.
 
 | Default | Why | Change it |
 |---|---|---|
@@ -36,6 +38,9 @@ You can change each one per project in `Brain/project.json`. [brain/SETTINGS.md]
 | **Claim before you change.** One agent per item and per file; an edit of a file that another agent claimed is refused | Agents do not see each other's conversations, so this prevents double and lost work | `guards.claims`: `false` |
 | **Live between computers.** Claims and the backlog go through the Git remote of your project at once, without a commit | Two people otherwise do the same work twice. It needs no server and no extra account. Everyone who can read the remote can read the backlog | `share_live`: `false` |
 | **Skill first.** An agent is stopped once when it starts work without reading the skill for it | A skill that nobody read has no use | `guards.skills`: `false` |
+| **New code comes with tests** (on with the pack `coding`). A commit with new code that no test reaches is refused | Code without a test breaks unseen when the next agent changes it. Work that only a person can judge is listed as an exception | `guards.tests`: `false`, or `tests.without` for some paths |
+| **It updates itself.** The Brain installs each new tested version, and keeps what your project changed | Repairs and new best practices reach all your projects without work | `auto_update`: `"ask"` or `false`; `update_commit`: `false` to commit updates yourself |
+| **The Hub opens by itself**, at most once a day and only when it is not open | You see at once what waits for you | `open_hub`: `false`, and open `Brain/Hub.html` yourself |
 | **No double code** (on with the pack `coding`) | A copy is repaired in one place and stays wrong in the other | `guards.duplicates`: `false` |
 | **Look for best practices each month.** A session then puts a short search on the backlog; a model that is new in the project gets a check at once. Changes are proposed to you | Models change every few months, and old advice can make a new one worse | `best_practices_days`: `0` for never |
 | **An autonomous run asks first, once.** Before it starts, the agent asks whether it may spend money, publish, delete what cannot be recovered, add dependencies or change rules | Nobody is asked during the run, and these are hard to take back | `autonomous`: `allow`, `allow: <limit>` or `wait` for each |
@@ -44,18 +49,35 @@ You can change each one per project in `Brain/project.json`. [brain/SETTINGS.md]
 | **Somebody else than the maker reviews** | A maker overlooks its own mistakes | Your own rule in `Brain/PROJECT.md` |
 | **Rules say what to do**, not what is forbidden | The makers of the models advise it: a clear action leaves less to guess | A style, only advised by `doctor` |
 
+## The Brain Hub
+
+One page per project, for people:
+
+| Page | Shows |
+|---|---|
+| Overview | Who works on what, what needs your yes (approve with one click), what is ready and just finished, and the version of the Brain |
+| Backlog | Everything that is open or finished, with a search |
+| Code map | The parts of your code and what uses what |
+| Knowledge | Lessons, your decisions, skills, roles, and the models that worked here |
+| Settings | Every switch with its reason |
+
+**Where to find it:** open `Brain/Hub.html` in your project, or run `python Brain/tools/brain.py hub`. It opens by itself once a day; many agents share one page. Switch that off under Settings, "Open this page by itself".
+
+The page runs only on your computer: a small program listens on 127.0.0.1, asks for a key that is made on your computer, and stops after six hours without use. Without that program `Brain/Hub.html` shows the last saved state.
+
 ## What it does
 
 - **Backlog with claims.** See who works on what, give an item to an agent, and add the skills that it needs. A new item that looks like an existing one is pointed out. `brain.py waiting` lists what needs your yes.
 - **Order and proof.** An item can wait until another is closed (`--after`), and can say what must be seen before it closes (`--done-when`).
 - **Commit check for every agent.** A commit that holds files claimed on another computer, or files of two agents at once, is stopped. This also works for agents without hooks.
 - **Autonomous mode.** Say "do this autonomously", and the agent works without questions until your tasks are done. Say "keep going by yourself", and it then looks for more useful work until you stop it. An end time is possible with both. You get a report at the end.
-- **Code map.** `brain.py map` shows where code is and what uses it, for about twenty languages. It makes the map from your own project and renews it at each use, reading only changed files. An agent then reads some lines instead of whole files, which saves tokens. `map --view` makes a page for people.
+- **Code map.** `brain.py map` shows where code is and what uses it, for about twenty languages. It makes the map from your own project and renews it at each use, reading only changed files. An agent then reads some lines instead of whole files, which saves tokens. People see it in the Hub.
 - **Memory.** `brain.py recall <words>` searches decisions, lessons, finished work and commits, and gives short hits with the place to read more.
-- **Affected tests.** `brain.py tests` finds and runs the tests that a change can touch, and remembers what passed.
+- **Affected tests.** `brain.py tests` finds and runs the tests that a change can touch, and remembers what passed. It names tests that use something that is gone, and `--audit` finds code without tests and tests that lost their subject.
+- **CI/CD where it fits.** With the pack `coding`, an agent advises whether a pipeline is worth it for your project, and sets it up after your yes. For a game that is often only a check of data and plain code.
 - **Guards of your own.** Protect a speed-up, forbid a slow way, or keep parts of the code apart, with one line in the settings.
 - **New computer.** The Brain tells what is missing to work on the project, and installs it after your yes.
-- **It keeps up.** A model, client or tool that was not seen before gets a "fit check" on the backlog, and a refresh against current best practices becomes due from time to time.
+- **It keeps up.** A model, client or tool that was not seen before gets a "fit check" on the backlog, in which an agent reads its official guide and adapts the Brain. Once a month a search for new best practices follows.
 - **It grows.** Agents write down lessons, and propose to make them into rules, skills or checks of the project.
 
 ## Packs
@@ -75,16 +97,25 @@ You can change each one per project in `Brain/project.json`. [brain/SETTINGS.md]
 python install.py add-pack "C:\path\to\project" design
 ```
 
-## Update a project, and learn from it
+## Updates come by themselves
 
-When this folder has a newer version than your project, the agents there tell you.
+Each project looks for a new version of this repository when a session starts and while the Hub is open, at most once an hour. It takes a version only after GitHub's tests passed on Windows, macOS and Linux (the branch `stable`).
 
-```
-git pull
-python install.py update "path/to/your/project"
-```
+| In your project | At an update |
+|---|---|
+| Your rules, decisions, lessons, backlog, settings, own skills and roles, `PROJECT.md` | Stay as they are |
+| A file of the Brain that you did not change | Gets the new version |
+| A file that you changed, on other lines than the new version | Both changes are joined |
+| A file that both changed on the same lines | Yours stays, and an item on the backlog asks an agent to join them |
+| A version that does not start in your project | Is taken back completely, and you hear it |
 
-What the project changed stays, and so do your settings. When both sides changed a file, yours stays and the new one is put in `Brain/.update/` for an agent to join; then run `install.py resolved`.
+It waits while an agent works on files of the Brain or a merge is not finished. The update is one commit on your computer with only its own files; it never pushes. An agent tells you in one line what is new ([CHANGES.md](CHANGES.md)).
+
+With more computers, push and pull as usual: a computer waits with its update when another one already pushed one. When two updated separately to different versions, a pull can conflict in files of the Brain. Take the newest side of `Brain/tools/` and `Brain/.installed.json` as a whole, join the other files by hand, and finish the merge.
+
+An update brings code that runs on your computer, so you trust the owner of the source. To decide yourself, fork this repository and install from your fork: your projects then follow the fork, its branch `stable` when it has one and else its main branch. Or set `auto_update` to `"ask"` or `false`, and update with `python Brain/tools/brain.py update`.
+
+## Learn from a project
 
 ```
 python install.py learned "path/to/your/project"
@@ -92,18 +123,19 @@ python install.py learned "path/to/your/project"
 
 This shows what a project learned, so that you can bring the good parts back here for all projects.
 
-A project with an older Brain of its own takes the parts over by hand: [PORTING.md](PORTING.md).
+A project with an older Brain of its own can switch to this one, or take parts over: [PORTING.md](PORTING.md).
 
 ## Limits
 
 - Live sharing needs a Git remote where every participant may push. Without network an agent refuses to claim, unless it uses `--offline`; then the first claim that reached the remote wins.
 - Another computer sees a change of the backlog when an agent there runs a command, gets a message or edits a file (checked at most once per one or two minutes). The claim itself always asks the remote.
 - Claude Code and Codex have hooks that refuse a wrong edit. Other clients follow the written rules and use `brain.py hello`; only the commit check stops them. A hook does not see every change that a shell command makes to a file.
-- The code map links by name. It is a good first list, no proof.
+- The Hub is one page per project, on the computer where the agents work. A session over SSH or in the cloud does not open it.
+- The code map and the check for tests link by name. It is a good first list, no proof.
 
 ## This repository
 
-`brain/` is what every project gets, `packs/` the extras, `entry/` the files with which a client finds the Brain, `tests/` the checks (`python tests/run.py`; GitHub runs them on Windows, macOS and Linux after each push).
+`brain/` is what every project gets, `packs/` the extras, `entry/` the files with which a client finds the Brain, `tests/` the checks (`python tests/run.py`; GitHub runs them on Windows, macOS and Linux after each push, and then moves the branch `stable`, which the projects follow).
 
 ## License
 

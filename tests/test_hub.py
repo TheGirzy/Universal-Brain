@@ -1,0 +1,183 @@
+import json
+import shutil
+import sys
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+from tests.base import HOME, Project
+
+sys.path.insert(0, str(HOME / "brain/tools"))
+import hub
+import options
+
+
+class Page(Project):
+    def setUp(self):
+        super().setUp()
+        self.said = self.good("hub", "--no-open")
+        self.addCleanup(self.brain, "hub", "--stop")
+        self.facts = json.loads(self.text("Brain/.state/hub/hub.json"))
+
+    def ask(self, path, data=None, key=None, host=None):
+        headers = {"X-Hub-Key": self.facts["key"] if key is None else key, **({"Host": host} if host else {})}
+        request = urllib.request.Request(f"http://127.0.0.1:{self.facts['port']}{path}", json.dumps(data).encode() if data is not None else None, headers)
+        try:
+            with urllib.request.urlopen(request, timeout=20) as answer:
+                return answer.status, answer.read().decode("utf-8")
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, error.read().decode("utf-8")
+
+    def test_only_the_owner_of_the_key_on_this_computer_gets_in(self):
+        for path, data in (("/api/state", None), ("/api/code", None), ("/", None), ("/api/setting", {"name": "share_live", "value": False}), ("/api/approve", {"ids": ["B001"]}), ("/api/stop", {})):
+            self.assertEqual(self.ask(path, data, key="")[0], 403, path)
+            self.assertEqual(self.ask(path, data, key="é")[0], 403, path)
+            self.assertEqual(self.ask(path, data, host="evil.example")[0], 403, path)
+        self.assertEqual(self.ask(f"/?key={self.facts['key']}", key="")[0], 200)
+        self.assertEqual(self.ask(f"/?key={self.facts['key']}", host="evil.example")[0], 403)
+        self.assertEqual(self.ask("/Brain/project.json")[0], 404)
+        self.assertTrue(json.loads(self.text("Brain/project.json"))["share_live"])
+
+    def test_a_setting_is_saved_and_a_wrong_one_is_refused(self):
+        before = json.loads(self.text("Brain/project.json"))
+        self.assertEqual(self.ask("/api/setting", {"name": "guards.duplicates", "value": False})[0], 200)
+        self.assertEqual(self.ask("/api/setting", {"name": "autonomous.money", "value": "allow: at most 20 euro per run"})[0], 200)
+        now = json.loads(self.text("Brain/project.json"))
+        self.assertEqual({**before, "guards": {**before["guards"], "duplicates": False}, "autonomous": {**before["autonomous"], "money": "allow: at most 20 euro per run"}}, now)
+        for name, value in (("autonomous.money", "allow"), ("best_practices_days", -1), ("best_practices_days", True), ("auto_update", 1), ("share_live", "yes"), ("checks", []), ("done_when", [""]), ("__class__", 1)):
+            code, text = self.ask("/api/setting", {"name": name, "value": value})
+            self.assertEqual(code, 400, name)
+            self.assertIn("error", text)
+        self.assertEqual(json.loads(self.text("Brain/project.json")), now)
+        self.good("doctor")
+
+    def test_it_shows_and_approves_work(self):
+        item = self.add("<script>alert(1)</script> & a | pipe")
+        state = json.loads(self.ask("/api/state")[1])
+        self.assertEqual([(i["id"], i["status"]) for i in state["backlog"]["items"]], [(item, "open")])
+        self.assertNotIn("<script>alert", self.ask(f"/?key={self.facts['key']}")[1])
+        self.assertEqual(self.ask("/api/approve", {"ids": [item]})[0], 200)
+        self.assertIn("approved", self.text("Brain/BACKLOG.md"))
+        for ids in (["--help"], [], "B001", None):
+            self.assertEqual(self.ask("/api/approve", {"ids": ids})[0], 400)
+        self.assertIn("src/a.py", self.ask("/api/code")[1])
+
+    def test_each_project_has_its_own_page_also_a_copied_one(self):
+        other = self.base / "other project"
+        shutil.copytree(self.root, other)
+        self.addCleanup(self.brain, "hub", "--stop", root=other)
+        self.good("hub", "--no-open", root=other)
+        facts = json.loads(self.text("Brain/.state/hub/hub.json", other))
+        self.assertNotEqual(facts["port"], self.facts["port"])
+        self.assertNotEqual(facts["key"], self.facts["key"])
+        self.assertEqual(json.loads(self.ask("/api/state")[1])["name"], "my project")
+        self.facts = facts
+        self.assertEqual(json.loads(self.ask("/api/state")[1])["name"], "other project")
+        self.assertIn("<title>", self.ask(f"/?key={facts['key']}")[1])
+
+    def test_a_closed_tab_is_known_and_damaged_files_get_an_answer(self):
+        self.ask("/api/state")
+        self.assertTrue(json.loads(self.ask("/api/alive")[1])["open"])
+        self.assertEqual(self.ask("/api/left", {})[0], 200)
+        self.assertFalse(json.loads(self.ask("/api/alive")[1])["open"])
+        for name, text in (("Brain/.installed.json", "{"), ("Brain/project.json", "[]"), ("Brain/project.json", "{")):
+            self.put(name, text)
+            self.assertEqual(self.ask("/api/state")[0], 200, name)
+            self.assertIn(self.ask("/api/setting", {"name": "share_live", "value": False})[0], (200, 400))
+
+    def test_a_worktree_shows_and_changes_the_main_folder(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "brain")
+        tree = self.base / "tree"
+        self.git("worktree", "add", "-q", str(tree))
+        item = self.add("Only in the main folder")
+        self.good("hub", "--stop")
+        self.good("hub", "--no-open", root=tree)
+        self.facts = json.loads(self.text("Brain/.state/hub/hub.json"))
+        self.assertEqual(self.ask("/api/approve", {"ids": [item]})[0], 200)
+        self.assertIn("approved", self.text("Brain/BACKLOG.md"))
+
+    def test_the_page_by_hand_and_one_server(self):
+        self.assertIn(str(self.facts["port"]), self.said)
+        for _ in range(100):
+            if (self.root / "Brain/Hub.html").is_file():
+                break
+            time.sleep(0.1)
+        self.assertIn("my project", self.text("Brain/Hub.html"))
+        self.assertNotIn("Hub.html", self.git("status", "--short", "-uall"))
+        self.assertEqual(self.good("hub", "--no-open"), self.said)
+        self.assertIn("stopped", self.good("hub", "--stop"))
+        self.assertIn("not running", self.good("hub", "--stop"))
+
+
+class Opening(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.settings, self.open = {}, False
+        for name, value in {"state_dir": lambda r: self.root, "config": lambda r: self.settings, "ensure": lambda r: {"open": self.open}, "ask": lambda *a: {"open": self.open},
+                            "has_screen": lambda *a: True, "address": lambda r: "x", "CONTACT": 0, "quiet": lambda *a: False}.items():
+            patch = mock.patch.object(hub, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def times(self, sessions=3):
+        with mock.patch.object(hub.webbrowser, "open") as opened:
+            for _ in range(sessions):
+                hub.ready(self.root)
+        return opened.call_count
+
+    def test_many_sessions_open_one_page(self):
+        self.assertEqual(self.times(), 1)
+        self.assertEqual(self.times(), 0)
+
+    def test_two_projects_open_two_pages(self):
+        with TemporaryDirectory() as second, mock.patch.object(hub, "state_dir", lambda r: Path(r)), mock.patch.object(hub.webbrowser, "open") as opened:
+            for root in (self.root, Path(second)) * 2:
+                hub.ready(root)
+        self.assertEqual(opened.call_count, 2)
+
+    def test_an_open_page_or_the_setting_keeps_it_closed(self):
+        self.open = True
+        self.assertEqual(self.times(), 0)
+        self.open, self.settings = False, {"open_hub": False}
+        self.assertEqual(self.times(), 0)
+
+    def test_a_quiet_computer_gets_no_page(self):
+        with mock.patch.object(hub, "quiet", lambda *a: True):
+            self.assertEqual(self.times(), 0)
+
+    def test_a_tab_from_yesterday_gets_time_to_come_back(self):
+        hub.remember(self.root, opened="2020-01-01")
+        answers = iter([{"open": False}, {"open": True}])
+        with mock.patch.object(hub, "CONTACT", 9), mock.patch.object(hub, "ask", lambda *a: next(answers)), mock.patch.object(hub.time, "sleep"):
+            self.assertEqual(self.times(1), 0)
+        hub.remember(self.root, left=True)
+        with mock.patch.object(hub, "CONTACT", 9), mock.patch.object(hub, "ask", lambda *a: self.fail("it waited")):
+            self.assertEqual(self.times(1), 1)
+
+    def test_the_next_day_it_opens_again(self):
+        hub.remember(self.root, opened="2020-01-01")
+        self.assertEqual(self.times(), 1)
+
+
+class Guide(unittest.TestCase):
+    def test_a_server_without_a_screen(self):
+        self.assertFalse(hub.has_screen({"SSH_CONNECTION": "x"}))
+        self.assertTrue(hub.quiet({"CI": "true"}))
+
+    def test_every_switch_is_explained_in_the_settings_guide(self):
+        text = (HOME / "brain/SETTINGS.md").read_text(encoding="utf-8")
+        for name in options.KNOWN:
+            self.assertIn(f"`{name.split('.')[0] if name.startswith('autonomous') else name}`", text)
+
+    def test_the_defaults_on_the_page_are_the_defaults_of_a_new_project(self):
+        facts = json.loads((HOME / "brain/project.json").read_text(encoding="utf-8"))
+        for name, entry in options.KNOWN.items():
+            self.assertEqual(options.found(facts, name, entry[2]), entry[2], name)

@@ -1,0 +1,412 @@
+import argparse
+import contextlib
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import autonomy
+import code_map
+import env_log
+import options
+import share
+import skills
+import updater
+from backlog import BY, CELLS, DONE, DONE_WHEN, OPEN, STATUS, SUMMARY, TAKEN, WHERE, Backlog, assigned, awaited, bare, rows
+from common import ROOT, config, locked, main_root, read_json, state_dir, write
+
+PAGE = "Brain/Hub.html"
+HERE = Path(__file__).resolve().parent
+OPEN_FOR = 150
+IDLE = 6 * 3600
+LIVE = 60
+SNAPSHOT = 600
+START_WAIT = 12
+CONTACT = 65
+
+
+def quiet(env=os.environ):
+    return any(env.get(name) for name in ("BRAIN_QUIET", "CI", "CLAUDE_CODE_REMOTE"))
+
+
+def has_screen(env=os.environ):
+    if env.get("SSH_CONNECTION") or env.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
+        return False
+    return os.name == "nt" or sys.platform == "darwin" or bool(env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"))
+
+
+def tool(root):
+    return str(Path(root) / "Brain/tools/brain.py")
+
+
+def detach(root, *args):
+    how = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.Popen([sys.executable, tool(root), *args], cwd=Path.home(), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **how)
+
+
+def in_background():
+    if not quiet():
+        with contextlib.suppress(OSError):
+            detach(ROOT, "hub", "--by-itself")
+
+
+def folder(root):
+    return state_dir(root) / "hub"
+
+
+def place(root):
+    return str(Path(root).resolve())
+
+
+def facts(root):
+    try:
+        found = read_json(folder(root) / "hub.json", {})
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) and found.get("place") == place(root) else {}
+
+
+def remember(root, **more):
+    write(folder(root) / "hub.json", json.dumps({**facts(root), **more, "place": place(root)}))
+
+
+def stamp(root):
+    tools = Path(root) / "Brain/tools"
+    parts = [p.read_bytes() for p in sorted(tools.glob("*.py")) + [tools / "hub.html"]]
+    return hashlib.sha256(b"".join(parts)).hexdigest()[:12]
+
+
+def ask(root, path, data=None):
+    known = facts(root)
+    if not known.get("port"):
+        return None
+    request = urllib.request.Request(f"http://127.0.0.1:{known['port']}{path}", data=json.dumps(data).encode() if data is not None else None,
+                                     headers={"X-Hub-Key": known["key"], "Content-Type": "application/json"})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3) as answer:
+            return json.loads(answer.read())
+    except (OSError, ValueError, urllib.error.URLError):
+        return None
+
+
+def address(root):
+    known = facts(root)
+    return f"http://127.0.0.1:{known['port']}/?key={known['key']}"
+
+
+def ensure(root):
+    if not (Path(root) / "Brain/tools/hub.html").is_file():
+        return None
+    with locked(folder(root), wait=START_WAIT) as held:
+        if not held:
+            return ask(root, "/api/alive")
+        alive = ask(root, "/api/alive")
+        if alive and alive["stamp"] == stamp(root):
+            return alive
+        if alive:
+            ask(root, "/api/stop", {})
+            time.sleep(0.5)
+        detach(root, "hub", "--serve")
+        deadline = time.time() + START_WAIT
+        while time.time() < deadline:
+            alive = ask(root, "/api/alive")
+            if alive and alive["stamp"] == stamp(root):
+                return alive
+            time.sleep(0.2)
+    return None
+
+
+def by_itself(root):
+    detach(root, "hub", "--ready")
+    if updater.mode(root) is not False:
+        subprocess.run([sys.executable, tool(root), "update", "--by-itself"], cwd=root, stdin=subprocess.DEVNULL, capture_output=True)
+
+
+def ready(root):
+    if quiet():
+        return
+    alive = ensure(root)
+    today = date.today().isoformat()
+    known, deadline = facts(root), time.time() + CONTACT
+    while alive and not alive["open"] and known.get("opened") not in (None, today) and not known.get("left") and time.time() < deadline:
+        time.sleep(1)
+        alive = ask(root, "/api/alive")
+    if not alive or alive["open"] or not has_screen() or config(root).get("open_hub", True) is not True:
+        return
+    with locked(folder(root)) as held:
+        if held and facts(root).get("opened") != today:
+            remember(root, opened=today)
+            webbrowser.open(address(root))
+
+
+def table(root, name, size):
+    text = env_log.read(root / name)
+    return [c for c in env_log.table(text) if len(c) >= size]
+
+
+def item(row):
+    taken, (name, needed) = TAKEN.fullmatch(row[STATUS]), assigned(row)
+    done_when = [c for found in DONE_WHEN.findall(row[SUMMARY]) for c in found.split("; ")]
+    return {"id": row[0], "type": row[1], "priority": row[2], "status": "in progress" if taken else row[STATUS].split(" (")[0], "agent": taken[2] if taken else "",
+            "since": taken[3] if taken else "", "summary": plain(bare(row[SUMMARY])), "where": plain(row[WHERE]), "to": name, "skills": needed,
+            "after": awaited(row[SUMMARY]), "done_when": done_when, "added": row[7], "by": row[BY]}
+
+
+def plain(text):
+    return re.sub(r"\\\|", "|", text).replace("**", "").replace("`", "")
+
+
+def backlog_facts(root):
+    log = Backlog(root)
+    here = share.computer(root) if share.remote(root) else ""
+    log.here = here
+    active = [{"id": i, "agent": c["agent"], "since": c["since"], "sign": f"{c['sign']:%Y-%m-%d %H:%M}", "files": c["files"][:12], "away": bool(log.away(c))} for i, c in log.active().items()]
+    opened = [item(r) for r in rows(log.read(OPEN)) if len(r) == CELLS]
+    closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4])} for r in rows(log.read(DONE)) if len(r) == 6]
+    closed.sort(key=lambda r: r["date"], reverse=True)
+    return {"active": active, "items": opened, "closed": closed[:100], "closed_total": len(closed)}
+
+
+def knowledge(root):
+    known_skills, roles = skills.entries(root)
+    managed = updater.installed(root).get("files", {})
+    return {"lessons": [{"date": c[0], "what": plain(c[1]), "do": plain(c[2]), "seen": c[3] if len(c) > 3 else ""} for c in table(root, "Brain/LESSONS.md", 3)],
+            "decisions": [{"date": c[0], "subject": plain(c[1]), "decision": plain(c[2]), "why": plain(c[3]) if len(c) > 3 else ""} for c in table(root, "Brain/decisions/DECISIONS.md", 3)],
+            "skills": [{"name": n, "text": f.get("description", "").strip("\"'"), "own": f"Brain/skills/{n}/SKILL.md" not in managed} for n, f in known_skills.items()],
+            "roles": [{"name": n, "text": f.get("description", "").strip("\"'"), "own": f"Brain/roles/{n}.md" not in managed} for n, f in roles.items()],
+            "models": [{"name": n, "values": v} for n, v in env_log.history(root).items()]}
+
+
+def runs(root):
+    return [{"id": r["id"], "until": r["until"], "keep_going": bool(r.get("keep_going")), "open": sum(t["state"] in ("open", "active") for t in r["tasks"]), "all": len(r["tasks"])}
+            for _, r in autonomy.active(state_dir(root) / "runs")]
+
+
+def part(work, empty):
+    try:
+        return work()
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
+        return {**empty, "problem": str(error)} if isinstance(empty, dict) else empty
+
+
+def state(root):
+    live = share.Share(root)
+    update = part(lambda: dict(updater.record(root)), {})
+    manifest = part(lambda: dict(updater.installed(root)), {})
+    return {"name": main_root(root).resolve().name, "version": part(lambda: updater.short(manifest.get("version")), "") or "development", "packs": manifest.get("packs", []),
+            "update": {**{k: update.get(k) for k in ("status", "version", "was", "checked", "at", "text", "news", "joining")}, "said": updater.described(update)},
+            "live": {"on": bool(live.where), "problem": part(live.problem, "")},
+            "backlog": part(lambda: backlog_facts(root), {"active": [], "items": [], "closed": [], "closed_total": 0}),
+            "knowledge": part(lambda: knowledge(root), {"lessons": [], "decisions": [], "skills": [], "roles": [], "models": []}),
+            "runs": part(lambda: runs(root), []), "settings": options.listed(root), "stamp": stamp(root)}
+
+
+def page(data, live="", key=""):
+    inline = json.dumps({"state": data, "live": live, "key": key}, ensure_ascii=False).replace("<", "\\u003c")
+    return (HERE / "hub.html").read_text(encoding="utf-8").replace("__DATA__", inline)
+
+
+def snapshot(root):
+    with contextlib.suppress(OSError):
+        write(root / PAGE, page(state(root), address(root)))
+
+
+def approve(root, ids):
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and re.fullmatch(r"B\d+", i) for i in ids):
+        raise ValueError("name the items to approve")
+    done = subprocess.run([sys.executable, tool(root), "approve", *ids], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace")
+    if done.returncode:
+        raise ValueError(done.stderr.strip() or "not approved")
+    return done.stdout.strip()
+
+
+def update_now(root):
+    done = subprocess.run([sys.executable, tool(root), "update"], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace")
+    return (done.stdout or done.stderr).strip()
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+    def __init__(self, root, port):
+        super().__init__(("127.0.0.1", port), Answer)
+        self.root, self.key, self.stamp = root, facts(root).get("key") or secrets.token_urlsafe(24), stamp(root)
+        self.seen, self.used, self.refreshed = 0.0, time.time(), 0.0
+        self.names = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
+        self.work = threading.Lock()
+
+
+class Answer(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        return
+
+    def send(self, code, body, kind="application/json; charset=utf-8"):
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        for name, value in (("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("X-Frame-Options", "DENY"),
+                            ("X-Content-Type-Options", "nosniff"), ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:")):
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def allowed(self, given):
+        return self.headers.get("Host") in self.server.names and hmac.compare_digest((given or "").encode("utf-8"), self.server.key.encode("utf-8"))
+
+    def do_GET(self):
+        try:
+            self.read()
+        except (ConnectionError, TimeoutError):
+            return
+        except Exception as error:
+            self.send(500, {"error": f"{type(error).__name__}: {error}"})
+
+    def came(self):
+        self.server.seen = time.time()
+        if facts(self.server.root).get("left"):
+            remember(self.server.root, left=False)
+
+    def read(self):
+        path, _, query = self.path.partition("?")
+        if path == "/":
+            given = next((p[4:] for p in query.split("&") if p.startswith("key=")), "")
+            if not self.allowed(given):
+                return self.send(403, "Open Brain/Hub.html in the project to come here.".encode(), "text/plain; charset=utf-8")
+            self.server.used = time.time()
+            self.came()
+            return self.send(200, page(state(self.server.root), key=self.server.key).encode("utf-8"), "text/html; charset=utf-8")
+        if not self.allowed(self.headers.get("X-Hub-Key")):
+            return self.send(403, {"error": "no access"})
+        self.server.used = time.time()
+        if path == "/api/alive":
+            return self.send(200, {"stamp": self.server.stamp, "open": time.time() - self.server.seen < OPEN_FOR})
+        if path == "/api/state":
+            self.came()
+            return self.send(200, state(self.server.root))
+        if path == "/api/code":
+            with self.server.work:
+                return self.send(200, code_map.Map(self.server.root).data())
+        return self.send(404, {"error": "not here"})
+
+    def do_POST(self):
+        if not self.allowed(self.headers.get("X-Hub-Key")):
+            return self.send(403, {"error": "no access"})
+        self.server.used = time.time()
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= size <= 100_000:
+                raise ValueError("too much text")
+            given = json.loads(self.rfile.read(size) or b"{}")
+            if not isinstance(given, dict):
+                raise ValueError("an object is needed")
+            said = self.act(given)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            return self.send(400, {"error": str(error)})
+        if said is None:
+            return self.send(404, {"error": "not here"})
+        return self.send(200, {"said": said, "state": state(self.server.root)} if self.path not in ("/api/stop", "/api/left") else {"said": said})
+
+    def act(self, given):
+        root = self.server.root
+        if self.path == "/api/stop":
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return "stopped"
+        if self.path == "/api/left":
+            self.server.seen = 0.0
+            remember(root, left=True)
+            return "until later"
+        with self.server.work:
+            if self.path == "/api/setting":
+                options.change(str(given.get("name")), given.get("value"), root)
+                return "Saved"
+            if self.path == "/api/approve":
+                return approve(root, given.get("ids"))
+            if self.path == "/api/update":
+                return update_now(root)
+        return None
+
+
+def care(server):
+    root, last, tried = server.root, 0.0, 0.0
+    while True:
+        now = time.time()
+        if now - server.used > IDLE or not (root / "Brain").is_dir():
+            return server.shutdown()
+        if now - last > SNAPSHOT:
+            last = now
+            snapshot(root)
+        if now - server.seen < OPEN_FOR and now - server.refreshed > LIVE:
+            server.refreshed = now
+            with contextlib.suppress(Exception):
+                share.Share(root, patience=share.QUICK).refresh(LIVE)
+        if not quiet() and now - tried > updater.SOON and updater.mode(root) is not False and now - updater.record(root).get("checked", 0) > updater.EACH:
+            tried = now
+            with contextlib.suppress(Exception):
+                subprocess.run([sys.executable, tool(root), "update", "--by-itself"], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, timeout=900)
+        with contextlib.suppress(OSError):
+            if stamp(root) != server.stamp:
+                server.again = True
+                return server.shutdown()
+        time.sleep(5)
+
+
+def serve(root):
+    server = None
+    for port in (facts(root).get("port") or 0, 0):
+        with contextlib.suppress(OSError, OverflowError):
+            server = Server(root, port)
+            break
+    if not server:
+        return 1
+    server.again = False
+    remember(root, port=server.server_port, key=server.key, pid=os.getpid())
+    threading.Thread(target=care, args=(server,), daemon=True).start()
+    server.serve_forever(poll_interval=0.5)
+    server.server_close()
+    if server.again:
+        detach(root, "hub", "--serve")
+    return 0
+
+
+def main(argv=None, root=ROOT):
+    top = argparse.ArgumentParser(prog="brain.py hub", description="The page of this Brain for people: work, code, knowledge and settings")
+    which = top.add_mutually_exclusive_group()
+    which.add_argument("--no-open", action="store_true", help="only print the address")
+    which.add_argument("--stop", action="store_true", help="stop the page on this computer")
+    which.add_argument("--by-itself", action="store_true", help=argparse.SUPPRESS)
+    which.add_argument("--ready", action="store_true", help=argparse.SUPPRESS)
+    which.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
+    a = top.parse_args(argv)
+    root = main_root(root)
+    if a.serve:
+        return serve(root)
+    if a.by_itself:
+        return by_itself(root)
+    if a.ready:
+        return ready(root)
+    if a.stop:
+        print("stopped" if ask(root, "/api/stop", {}) else "it was not running")
+        return 0
+    alive = ensure(root)
+    if not alive:
+        print("The page could not start.", file=sys.stderr)
+        return 1
+    print(f"Brain Hub: {address(root)}\nYou can also open {PAGE} yourself.")
+    if alive["open"]:
+        print("It is open already.")
+    elif not a.no_open and has_screen() and not quiet():
+        webbrowser.open(address(root))
+    return 0

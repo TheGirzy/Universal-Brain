@@ -12,7 +12,7 @@ One review of the finished change, by an agent that did not make it, if possible
 2. **It is safe:** nothing is lost, leaked or opened. For software: who may call what, checks on outside values, secrets, saved data, dependencies. For content: private data, rights and licences, claims without a source.
 3. **It fits:** it uses what exists, one job per part, values from their one source, and the skills for this kind of work are followed.
 
-Result FAIL: a check without evidence that is called passed; a clearly smaller correct version exists; a copy of something that exists; a check that was weakened; a change outside the scope or in files of another claim. A matter of taste is a note, not a failure, unless a skill or the owner made it a rule. Ask only for work within the scope.
+Result FAIL: a check without evidence that is called passed; a clearly smaller correct version exists; a copy of something that exists; a check that was weakened; created code without a test and without a stated reason; a test left behind for something that is gone; a change outside the scope or in files of another claim. A matter of taste is a note, not a failure, unless a skill or the owner made it a rule. Ask only for work within the scope.
 
 ## Results
 

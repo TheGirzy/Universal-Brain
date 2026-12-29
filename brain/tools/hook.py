@@ -8,9 +8,11 @@ import autonomy
 import brain_sync
 import chat_images
 import comment_guard
+import hub
 import session as sessions
 import share
 import skill_guard
+import updater
 from backlog import Backlog, tidy
 from common import ROOT, TOOL, config, locked, state_dir, utf8
 
@@ -126,12 +128,15 @@ def handle(payload, client="claude", root=ROOT):
     parts = []
     if event == "SessionStart":
         again = payload.get("source") in ("resume", "compact")
+        if not again and payload.get("source") != "clear":
+            hub.in_background()
         versions = sessions.env_log.session_versions(payload, client)
         parts.append(sessions.welcome(root, sessions.agent_name(client, session), session, client, versions, fresh=not again or payload["source"] == "compact"))
         if again:
             parts.append(hand_over(payload, runs))
     elif event == "UserPromptSubmit":
         parts += share.Share(root, session=session, patience=share.QUICK).refresh(LIVE_PROMPT)
+        parts.append(updater.notice(root))
         parts.append(sessions.model_switch(root, payload, client))
         parts.append(brain_sync.news(root, state / "sync", session) if session else None)
         with locked(state) as held:

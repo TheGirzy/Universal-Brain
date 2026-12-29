@@ -1,5 +1,4 @@
 import contextlib
-from pathlib import Path
 from types import SimpleNamespace
 
 import brain_sync
@@ -8,23 +7,12 @@ import doctor
 import env_log
 import setup
 import share
+import updater
 from backlog import DONE, LOOK_UP, OPEN, Backlog, describe
 from backlog import rows as table_rows
-from common import TOOL, locked, read_json, state_dir
+from common import TOOL, locked, state_dir
 
 NOT_SET_UP = "Setup status: NEW"
-
-
-def newer(root):
-    try:
-        home = (state_dir(root) / "source").read_text(encoding="utf-8").strip()
-        there, here = Path(home, "VERSION").read_text(encoding="utf-8").strip(), read_json(root / "Brain/.installed.json", {}).get("version", "")
-        here = here.split()[0]
-        if tuple(map(int, there.split("."))) > tuple(map(int, here.split("."))):
-            return f"A newer Universal Brain is on this computer ({here} -> {there}). Tell the owner in one line; on a yes: `python \"{home}/install.py\" update \"{root}\"`."
-    except (OSError, ValueError, IndexError):
-        pass
-    return None
 
 
 def agent_name(client, session):
@@ -113,7 +101,7 @@ def welcome(root, agent, session, client, versions, fresh=True):
         out.append("This Brain is new in this project. Before the first real task, follow Brain/skills/grow-the-brain/SKILL.md, section First run.")
     if doctor.install_hook(root) == "commit check: installed":
         out.append("The commit check of the Brain is now installed in this clone.")
-    out += [text for text in (setup.notice(root), newer(root)) if text]
+    out += [text for text in (setup.notice(root), updater.notice(root)) if text]
     if added:
         out.append(planned(added))
     if search:

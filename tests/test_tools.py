@@ -94,14 +94,8 @@ class Search(Project):
         self.assertIn("B002", self.good("waiting"))
         self.assertNotIn("B001", self.good("waiting"))
 
-    def test_a_newer_brain_is_reported_and_a_long_message_is_cut(self):
-        home = self.base / "source"
-        home.mkdir()
-        (home / "VERSION").write_text("999.0.0", encoding="utf-8")
+    def test_a_long_message_is_cut(self):
         start = lambda: self.hook("SessionStart", source="startup", model="m")["hookSpecificOutput"]["additionalContext"]
-        self.assertNotIn("A newer Universal Brain", start())
-        self.put("Brain/.state/source", home.as_posix())
-        self.assertIn("-> 999.0.0", start())
         for n in range(3):
             self.good("start", self.add(f"Item{n}", "--approved"), "--agent", f"a{n}", "--files", *(f"src/{n}/{'x' * 100}{m}.py" for m in range(60)))
         self.assertLess(len(start()), 10000)
@@ -113,13 +107,6 @@ class Search(Project):
         self.assertIn("src/shop.py:7-8", self.good("map", "Fresh"))
         (self.root / "src/shop.py").unlink()
         self.assertIn("does not know", self.good("map", "Fresh"))
-
-    def test_the_page_for_people_holds_the_data(self):
-        self.good("map", "--view")
-        page = next((self.root / "Brain/.state/map").glob("index.html")).read_text(encoding="utf-8")
-        self.assertIn('"src/shop.py"', page)
-        self.assertNotIn("__DATA__", page)
-        self.assertNotIn("Brain/.state", self.git("status", "--short", "-uall"))
 
     def test_recall_finds_decisions_work_and_commits(self):
         self.put("Brain/decisions/DECISIONS.md", self.text("Brain/decisions/DECISIONS.md") + "| 2027-01-01 | Prices are shown with tax included | All | chat |\n")
@@ -212,7 +199,7 @@ class Search(Project):
         self.put("ui/view.py", "class View:\n    def Update(self):\n        return 1\n")
         self.settings(layers={"core": {"folders": ["core"], "may_use": []}, "ui": {"folders": ["ui"], "may_use": ["core"]}},
                       keep=[{"id": "fast", "file": "core/base.py", "pattern": "^FAST = True$", "why": "Twice as fast"}],
-                      instead=[{"id": "search", "files": ["ui/**"], "inside": ["Update"], "pattern": r"find_all\(", "use": "search once"}])
+                      instead=[{"id": "search", "files": ["ui/**"], "inside": ["Update"], "pattern": r"find_all\(", "use": "search once"}], guards={"tests": False})
         self.commit(good=True)
         self.put("ui/view.py", "from base import Base\n\n\nclass View(Base):\n    def start(self):\n        find_all()\n\n    def Update(self):\n        return 1\n")
         self.commit(good=True)
