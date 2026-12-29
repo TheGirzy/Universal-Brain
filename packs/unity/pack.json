@@ -1,0 +1,60 @@
+{
+  "name": "unity",
+  "description": "Unity projects with several agents: one shared editor, compiles, scenes and prefabs, tests.",
+  "detect": [
+    "ProjectSettings/ProjectVersion.txt"
+  ],
+  "with": [
+    "game",
+    "coding"
+  ],
+  "watch": [
+    {
+      "name": "Unity",
+      "file": "ProjectSettings/ProjectVersion.txt",
+      "pattern": "m_EditorVersion: (\\S+)"
+    },
+    {
+      "name": "Package",
+      "file": "Packages/manifest.json",
+      "path": [
+        "dependencies"
+      ],
+      "skip": [
+        "com.unity.modules."
+      ]
+    }
+  ],
+  "instead": [
+    {
+      "id": "search-each-frame",
+      "files": [
+        "Assets/**/*.cs"
+      ],
+      "inside": [
+        "Update",
+        "LateUpdate",
+        "FixedUpdate",
+        "OnGUI"
+      ],
+      "pattern": "\\b(?:Find(?:Objects?|AnyObject|FirstObject)(?:ByType|OfType)|GetComponentsIn(?:Children|Parent)|GameObject\\.Find\\w*|Resources\\.Load\\w*)\\s*[<(]|\\.To(?:List|Array)\\s*\\(",
+      "use": "a search, load or new list in each frame is slow: do it once and keep the result, or react to an event"
+    },
+    {
+      "id": "load-all",
+      "files": [
+        "Assets/**/*.cs"
+      ],
+      "pattern": "\\bResources\\.LoadAll(?:<[^>]*>)?\\s*\\(\\s*\\\"\\\"",
+      "use": "this loads all of Resources: name the folder"
+    },
+    {
+      "id": "min-max-array",
+      "files": [
+        "Assets/**/*.cs"
+      ],
+      "pattern": "\\bMathf\\.(?:Max|Min)\\s*\\([^(),;]*,[^(),;]*,",
+      "use": "three or more values make an array on each call: nest two calls"
+    }
+  ]
+}

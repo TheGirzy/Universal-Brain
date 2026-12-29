@@ -1,0 +1,55 @@
+---
+name: grow-the-brain
+description: Make this Brain fit its project. Use for the first run in a new project, when the same mistake or question comes back, when a kind of work has no skill yet, when a new agent or model joins, or when the owner asks to teach the agents something.
+---
+# Grow the Brain
+
+A new Brain knows how to work, not what this project is. It becomes as precise as the project needs by adding what real work taught, at the moment that it is taught. A rule without a real mistake behind it costs every agent tokens and attention.
+
+## First run (when PROJECT.md says "Setup status: NEW")
+
+About fifteen minutes, one time, by one agent. Claim it: `add --type research --priority high --summary 'Set up the Brain' --where Brain/PROJECT.md --by <you> --approved`, then `start`.
+
+1. **Look.** Read the project's own documents, folders, settings and last commits. Fill in the Profile in [PROJECT.md](../../PROJECT.md) from what you see: only what every task needs and an agent would not find by itself. A study of rule files found that a general description of a project makes agents dearer and no better, and that its unusual habits and tools are worth writing down. In an existing project, its habits win over ours.
+2. **Ask once.** One message with at most five questions that the project does not answer and that change how agents work: goal and phase, what agents may do without asking, language, quality that must be kept or improved, which agents take part. Give your proposal for each, so that "yes" is an answer.
+3. **Settings** in `Brain/project.json` ([SETTINGS.md](../../SETTINGS.md) has all of them, with the reason of each default):
+   - `checks`: the commands that prove the project works, `{"name": "tests", "command": "npm test", "on_commit": false}`. Put `on_commit` on true only for a check of a few seconds.
+   - `watch`: tools whose new version matters, `{"name": "Godot", "file": "project.godot", "pattern": "config/features=.*?\"(\\d+\\.\\d+)"}`, or a list in a JSON file, `{"name": "Package", "file": "package.json", "path": ["dependencies"]}`.
+   - `tests`: `{"command": "python -m pytest {files}"}` lets `brain.py tests` run only the tests that a change can affect.
+   - `needs`: what a computer must have to work here, so that a second computer hears what is missing.
+   - `guards`: `claims` (files of others), `skills` (read the skill first), `comments` (scripts consist solely of code), `duplicates` (finds new copies of code or files).
+4. **Skills.** Are the packs right for this project? The owner adds one with the installer of the Universal Brain (`add-pack`). Keep only the skills that belong here.
+5. **Starting backlog.** Add what you found that is open, broken or missing, as proposals.
+6. Change the status line to `Setup status: READY (date)`, run `doctor`, and tell the owner in a few lines what the Brain now knows and what is still UNSET.
+
+## While working
+
+| You notice | Do |
+|---|---|
+| A mistake, a surprise, a correction by the owner | One line in [LESSONS.md](../../LESSONS.md). Already there? Raise "Seen" |
+| "Seen" is 2 or more, or one time is already too much | Propose a form: a guard when a script can check it, else a line in a skill, else a rule |
+| The owner decides something that holds for later | A row in [DECISIONS.md](../../decisions/DECISIONS.md) |
+| The same explanation for the third time, or a kind of work without a skill that will come back | Propose a skill |
+| A speed-up, fix or setting that a later change could undo without anybody noticing | Propose a `keep` entry in `project.json` |
+| The same slow or outdated way of working comes back in code | Propose an `instead` entry |
+| Parts of the code start to depend on each other in the wrong direction | Propose `layers` |
+| The project has a standard of its own (style, architecture, tone, formula) that agents keep asking for | A project skill or document that shows it, with one approved example |
+
+Propose means: tell the owner in one or two lines what happened, what you want to add and where. On a yes, follow [CHANGING-THE-BRAIN.md](../../CHANGING-THE-BRAIN.md).
+
+## Make a project skill
+
+1. Start from work that went well here: what did the maker know that a newcomer does not? Take the numbers, names and examples from the project.
+2. Write when to use it, what good looks like, the few hard limits, the steps whose order matters, and the check at the end. Point to one approved example. Add what the owner rejected and why: that teaches more than praise.
+3. Add a `trigger.txt` when a file, tool or command shows that this work starts.
+4. `sync`, `doctor`, then let a fresh agent do a small task with it.
+
+Example of the growth: "the model looks stiff" (lesson) → twice (rule: compare with an approved model) → a skill with a construction method, a capture sheet and a separate art review.
+
+## Divide the work
+
+When the owner asks to divide work: split it so that no two items need the same files, and record which one must come first with `--after`. One item is one result that can be checked by itself and fits in one session; write how to see that it is ready with `--done-when`. Start with three to five agents: more of them cost more to keep apart than they win. For each item, `add` or `assign` it with `--to` the agent that fits (table Agents in PROJECT.md) and `--skills` the skills to read. Judge an agent by results here (reviews, [tests/MODEL-RESULTS.md](../../tests/MODEL-RESULTS.md)); its name says little. A review goes to another agent than the maker.
+
+## A new agent or model joins
+
+It reads the entry file and runs `hello`; the Brain then plans a fit check by itself ([WORKAROUNDS.md](../../WORKAROUNDS.md)). Add the agent to the table in PROJECT.md when the owner wants to give it its own kind of work.

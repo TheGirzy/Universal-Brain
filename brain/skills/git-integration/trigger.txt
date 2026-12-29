@@ -1,0 +1,1 @@
+command;commit;\bgit(\s+-[cC]\s+([^\s"']|"[^"]*"|'[^']*')+|\s+-[\w=./-]+)*\s+commit\b

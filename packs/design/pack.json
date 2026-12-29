@@ -1,0 +1,5 @@
+{
+  "name": "design",
+  "description": "Visual work: brand, graphics, screens, interfaces, layouts, and a bounded review of how it looks.",
+  "detect": ["*.fig", "*.psd", "*.ai", "*.sketch", "*.indd", "*.afdesign", "tailwind.config.*", "index.html", "public/index.html", "src/**/*.css", "src/**/*.tsx", "src/**/*.vue", "src/**/*.svelte"]
+}

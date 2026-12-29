@@ -1,0 +1,7 @@
+{
+  "name": "game",
+  "description": "Games in any engine: content that stays different, readable interactables, enemies and encounters, checks by players.",
+  "detect": ["ProjectSettings/ProjectVersion.txt", "project.godot", "*.uproject", "*.rbxl", "default.project.json"],
+  "with": ["coding"],
+  "seed": {"PLAY-CHECKS.md": "PLAY-CHECKS.md"}
+}

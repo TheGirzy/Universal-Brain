@@ -1,0 +1,67 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|compact|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

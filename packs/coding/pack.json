@@ -1,0 +1,6 @@
+{
+  "name": "coding",
+  "description": "Software: find code, architecture, tests. For any language.",
+  "detect": ["package.json", "pyproject.toml", "requirements.txt", "*.sln", "*.slnx", "*.csproj", "Cargo.toml", "go.mod", "pom.xml", "build.gradle*", "composer.json", "Gemfile", "pubspec.yaml", "CMakeLists.txt", "project.godot", "src/**/*.py", "*.py"],
+  "guards": {"duplicates": true}
+}

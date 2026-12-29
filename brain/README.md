@@ -1,0 +1,38 @@
+# Brain: how agents work in this project
+
+The one place where any agent, of any company or model, finds how to work here. Plain Markdown plus small Python tools without dependencies. The Brain starts general and grows with the project: what is learned here stays here.
+
+## What to read
+
+1. [RULES.md](RULES.md) and [PROJECT.md](PROJECT.md), always. PROJECT.md is the owner's: it wins.
+2. The skill for your work: [skills/INDEX.md](skills/INDEX.md).
+3. For a subject that the owner may have settled, search [decisions/DECISIONS.md](decisions/DECISIONS.md).
+
+## Where things are
+
+| You want to | Go to |
+|---|---|
+| Change something in the project | [task-workflow](skills/task-workflow/SKILL.md) |
+| See what is open, claim work, see who does what | [BACKLOG.md](BACKLOG.md), and `python Brain/tools/brain.py active` |
+| Know what was done, decided or learned about a subject | `python Brain/tools/brain.py recall <words>` |
+| Find code and what uses it, without reading files | `python Brain/tools/brain.py map <name, file or folder>`; `--view` makes a page for people |
+| Know which tests a change can affect | `python Brain/tools/brain.py tests` |
+| Change a setting, or see its reason | [SETTINGS.md](SETTINGS.md) |
+| See what is finished | [BACKLOG-DONE.md](BACKLOG-DONE.md) |
+| Set up the Brain for this project, or teach it something new | [grow-the-brain](skills/grow-the-brain/SKILL.md) |
+| Change a rule, skill, hook or process | [CHANGING-THE-BRAIN.md](CHANGING-THE-BRAIN.md) |
+| Work without questions until a given time | [autonomous-mode](skills/autonomous-mode/SKILL.md) |
+| Know what changed in models and tools, and what to test again | [CHANGELOG-ENV.md](CHANGELOG-ENV.md), [WORKAROUNDS.md](WORKAROUNDS.md), [tests/MODEL-EVAL.md](tests/MODEL-EVAL.md) |
+| Find what makes work slow or expensive | [OPTIMIZATION.md](OPTIMIZATION.md) (role `optimizer`) |
+| Know the lessons of earlier mistakes | [LESSONS.md](LESSONS.md) |
+| Refresh an agent that is already working | [prompts/REFRESH-PROMPT.md](prompts/REFRESH-PROMPT.md) |
+
+| Path | Content | Who changes it |
+|---|---|---|
+| `PROJECT.md`, `project.json` | The project, the owner's rules, settings of the tools | The owner, or an agent on the owner's request |
+| `skills/`, `roles/` | How to do one kind of work; who does it | [CHANGING-THE-BRAIN.md](CHANGING-THE-BRAIN.md) |
+| `work/<task-id>/` | Spec, state, evidence and review of a task | The agent that holds the task |
+| `tools/` | `brain.py` and the hooks. `python Brain/tools/brain.py -h` lists the commands | As a rule change |
+| `.state/` | Claims, code map and session data of this computer, not in Git. The backlog and claims are shared live through the Git reference `refs/brain/live` | The tools only |
+
+Each document has one place, and the others link to it.

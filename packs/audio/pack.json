@@ -1,0 +1,5 @@
+{
+  "name": "audio",
+  "description": "Sound effects, ambience and music that fit what people see, with rights in order.",
+  "detect": ["**/*.wav", "**/*.ogg", "**/*.flac", "**/*.als", "**/*.rpp"]
+}

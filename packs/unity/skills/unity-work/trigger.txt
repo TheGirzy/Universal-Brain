@@ -1,0 +1,2 @@
+tool;nity;(?i)mcp__.*unity.*__(?!coord_|get_|find_|read_|unity_docs|unity_reflect).*
+file;Assets;(^|/)Assets/.*\.(cs|unity|prefab|asset|mat|shader|asmdef)$

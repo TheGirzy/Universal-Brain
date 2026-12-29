@@ -1,0 +1,3 @@
+* text=auto eol=lf
+BACKLOG.md merge=union
+BACKLOG-DONE.md merge=union

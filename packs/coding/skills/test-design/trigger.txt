@@ -1,0 +1,2 @@
+file;est;(?i)(^|/)(tests?|__tests__|spec)/.*\.\w+$|[._]?(test|spec|tests)\.(cs|[jt]sx?|py|go|rs|java|kt|rb|php|dart|swift)$|(^|/)test_\w+\.py$
+file;pec;(?i)[._]spec\.([jt]sx?|rb)$

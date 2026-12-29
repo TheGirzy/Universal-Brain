@@ -1,0 +1,4 @@
+.state/
+.update/
+__pycache__/
+*.tmp

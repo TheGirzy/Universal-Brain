@@ -1,0 +1,5 @@
+{
+  "name": "3d-art",
+  "description": "3D models, textures, animation and environments, with independent art review. For games, film, product or print.",
+  "detect": ["**/*.blend", "**/*.bbmodel", "**/*.ma", "**/*.max"]
+}

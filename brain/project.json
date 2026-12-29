@@ -1,0 +1,14 @@
+{
+  "approval_before_start": true,
+  "share_live": true,
+  "best_practices_days": 30,
+  "guards": {
+    "claims": true,
+    "skills": true,
+    "comments": true,
+    "duplicates": false
+  },
+  "done_when": [],
+  "checks": [],
+  "watch": []
+}

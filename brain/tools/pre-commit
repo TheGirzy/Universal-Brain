@@ -1,0 +1,9 @@
+#!/bin/sh
+root="$(git rev-parse --show-toplevel)"
+for py in python3 python py; do
+  if "$py" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
+    exec "$py" "$root/Brain/tools/brain.py" pre-commit
+  fi
+done
+echo "Commit stopped: the Brain needs Python 3.10 or newer for its commit check." >&2
+exit 1
