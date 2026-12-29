@@ -102,3 +102,7 @@ A project with an older Brain of its own takes the parts over by hand: [PORTING.
 ## This repository
 
 `brain/` is what every project gets, `packs/` the extras, `entry/` the files with which a client finds the Brain, `tests/` the checks (`python tests/run.py`; GitHub runs them on Windows, macOS and Linux after each push).
+
+## License
+
+[MIT](LICENSE): use, change and share it freely, and keep the copyright notice in it.
