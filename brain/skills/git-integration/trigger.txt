@@ -1,1 +1,2 @@
 command;commit;\bgit(\s+-[cC]\s+([^\s"']|"[^"]*"|'[^']*')+|\s+-[\w=./-]+)*\s+commit\b
+task;;(?:git )?commits?|push(?:es|ed)? (?:my|the|this|to)\b.*|pull requests?|rebas\w+|merge (?:my |the |this |an? )?(?:\w+ )?(?:branch|pull request|pr)|git

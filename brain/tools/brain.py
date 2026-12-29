@@ -72,6 +72,7 @@ def parser():
     first.add_argument("--session")
     backlog.add_commands(sub)
     sub.add_parser("run", help="autonomous run: start, begin, done, park, add, permit, change, rest, decide, check, finish", add_help=False)
+    sub.add_parser("skills", help="the few skills that fit a task: skills <words> --files <paths>", add_help=False)
     sub.add_parser("sync", help="after a change of a skill or role: renew index and stubs")
     sub.add_parser("doctor", help="find faults in the Brain itself")
     sub.add_parser("test", help="run the project's own checks from project.json")
@@ -102,7 +103,7 @@ def parser():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     passed_on = {"run": autonomy.main, "report": process_report.main, "eval": brain_eval.main, "map": code_map.main, "recall": recall.main,
-                 "tests": affected.main, "setup": setup.main, "images": chat_images.main, "update": updater.main, "hub": hub.main}
+                 "tests": affected.main, "setup": setup.main, "images": chat_images.main, "update": updater.main, "hub": hub.main, "skills": skills.main}
     if argv and argv[0] in passed_on:
         return passed_on[argv[0]](argv[1:])
     a = parser().parse_args(argv)

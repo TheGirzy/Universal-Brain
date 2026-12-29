@@ -1,0 +1,1 @@
+task;;ci|ci/cd|(?:ci|build|release|deploy\w*) pipelines?|github actions|automatic (?:releases?|builds?)|deploy(?:s|ment|ments)?|workflow files?

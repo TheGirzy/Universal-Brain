@@ -55,6 +55,7 @@ JOURNAL = Journal()
 OLD = "Brain-old"
 PATIENCE = int(os.environ.get("BRAIN_PATIENCE") or 60)
 MOVE = "Brain/work/move-old-brain/LIST.md"
+TOOLS = "Brain/tools/"
 
 
 def digest(data):
@@ -279,6 +280,19 @@ def version():
     return f"{text} ({commit})" if commit else text
 
 
+def own_versions():
+    return f"Brain/work/brain-update-{(HOME / 'VERSION').read_text(encoding='utf-8').strip()}"
+
+
+def aside(root, name, data):
+    turn, inner = 1, Path(name).relative_to("Brain")
+    while True:
+        path = root / (own_versions() + (f"-{turn}" if turn > 1 else "")) / inner
+        if not path.is_file() or path.read_bytes() == data:
+            return put(path, data)
+        turn += 1
+
+
 def installed(root):
     found = load(root / MANIFEST, "the list of the Brain")
     if not found:
@@ -369,11 +383,12 @@ def adopt(a):
     print(f"\nThe old Brain is in {OLD}, unchanged. {MOVE} lists its {len(lines)} files; each one needs a place or a reason.")
 
 
-def renew(root, names, old):
+def renew(root, names, old, take=False):
     files, seeds = contents(names)
-    known, result = dict(old["files"]), {"new": [], "updated": [], "joined": [], "kept": [], "conflict": [], "removed": []}
+    known, result = dict(old["files"]), {"new": [], "updated": [], "joined": [], "kept": [], "conflict": [], "taken": [], "removed": []}
     prepared = clients(root)
-    shutil.rmtree(root / NEWS, ignore_errors=True)
+    for path in [p for p in (root / NEWS).rglob("*") if p.is_file()]:
+        drop(path)
     for name, data in files.items():
         path, fresh, before = root / name, digest(data), known.get(name)
         now = digest(path.read_bytes()) if path.is_file() else None
@@ -394,7 +409,12 @@ def renew(root, names, old):
             result["kept"].append(name)
         else:
             both = joined(path.read_bytes(), before_text(name, old, names), data)
-            if both is None:
+            if both is None and take and name.startswith(TOOLS):
+                aside(root, name, path.read_bytes())
+                put(path, data)
+                known[name] = fresh
+                result["taken"].append(name)
+            elif both is None:
                 put(root / NEWS / Path(name).relative_to("Brain"), data)
                 result["conflict"].append(name)
             else:
@@ -411,9 +431,12 @@ def renew(root, names, old):
         if not (root / name).exists():
             put(root / name, data)
             result["new"].append(name)
+    if not any(p.is_file() for p in (root / NEWS).rglob("*")):
+        shutil.rmtree(root / NEWS, ignore_errors=True)
     write_clients(root, prepared)
     dump(root / MANIFEST, {"version": version(), "source": old.get("source") or origin(), "packs": names, "files": known})
     words = {"new": "New", "updated": "Updated", "joined": "Changed here and in the new version, on other lines: joined", "removed": "Removed, no longer part of the Brain", "kept": "Changed or removed by this project, left as it is",
+             "taken": f"Changed here and in the new version on the same lines: the new version is in use, and the version of this project is in {own_versions()} (or, when that name was taken, in one with a number behind it)",
              "conflict": f"Changed here AND in the new version on the same lines, left as it is. The new text is in {NEWS}; join them, then run `resolved`"}
     for key, title in words.items():
         if result[key]:
@@ -439,9 +462,12 @@ def update(a):
     old = current(root)
     print(f"{old['version']} -> {version()}")
     names = [n for n in old["packs"] if (PACKS / n / "pack.json").is_file()]
-    worked = not works(root)
+    worked, clash = not works(root), []
     try:
-        result = renew(root, with_needed(names), old)
+        result = renew(root, with_needed(names), old, a.take)
+        clash = [n for n in result["conflict"] if n.startswith(TOOLS)]
+        if clash:
+            raise Broken("the tools of the Brain only work together as one version")
         new_guards(root, names)
         fault = works(root) if worked else ""
         if fault:
@@ -450,6 +476,10 @@ def update(a):
         kept = JOURNAL.restore()
         brain(root, "sync")
         why = f"{error}" + (f"; changed meanwhile and left as they are: {', '.join(p.relative_to(root).as_posix() for p in kept)}" if kept else "")
+        if a.report and clash:
+            Path(a.report).write_text(json.dumps({"clash": clash}), encoding="utf-8")
+        if clash:
+            why += f"; this project changed these tools on the same lines as the new version: {', '.join(clash)}. With --take the new ones are used, and yours are kept in {own_versions()}"
         raise Broken(why) if isinstance(error, (Broken, subprocess.TimeoutExpired)) else error
     if a.report:
         changed = [p.relative_to(root).as_posix() for p, data in JOURNAL.items() if (p.read_bytes() if p.is_file() else None) != data]
@@ -528,6 +558,7 @@ def main(argv=None):
     p.add_argument("--check", action="store_true", help="is every old file moved, or not needed for a reason?")
     p = sub.add_parser("update", help="bring a project to this version; its own changes stay")
     p.add_argument("project")
+    p.add_argument("--take", action="store_true", help="for tools that clash: use the new ones, and keep those of the project in Brain/work")
     p.add_argument("--report", help="write what changed to this file, for a program")
     p = sub.add_parser("add-pack", help="add packs to a project")
     p.add_argument("project")

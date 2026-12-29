@@ -4,6 +4,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from common import paths_of
+
 KEEP_DAYS = 14
 SHELLS = ("Bash", "PowerShell")
 EDITS = ("Edit", "Write", "MultiEdit")
@@ -12,8 +14,10 @@ SKILL_FILE = re.compile(r"\bBrain/+skills/+([\w-]+)/+SKILL\.md")
 
 
 def rules_of(root):
-    found = []
+    found, off = [], paths_of(root, "skills_off")
     for path in sorted((Path(root) / "Brain/skills").glob("*/trigger.txt")):
+        if path.parent.name in off:
+            continue
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 found.append((path.parent.name, *[part.strip() for part in (line.split(";", 2) + ["", ""])[:3]]))
@@ -94,9 +98,12 @@ def problems(root):
     for skill, kind, word, pattern in rules_of(root):
         if skill not in names:
             found.append(f"{skill}: trigger.txt without a SKILL.md")
-        elif kind not in ("tool", "file", "command"):
-            found.append(f"{skill}: unknown kind {kind} in trigger.txt; use tool, file or command")
-        elif not word or not pattern:
+        elif kind == "none":
+            if not pattern:
+                found.append(f"{skill}: `none` in trigger.txt needs a reason: none;;<reason>")
+        elif kind not in ("tool", "file", "command", "task"):
+            found.append(f"{skill}: unknown kind {kind} in trigger.txt; use tool, file, command, task or none")
+        elif not pattern or not word and kind != "task":
             found.append(f"{skill}: a line of trigger.txt is `kind;word;pattern`")
         else:
             try:

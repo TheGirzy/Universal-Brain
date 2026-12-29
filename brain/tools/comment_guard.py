@@ -1,14 +1,24 @@
+import json
 import re
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
-from common import git
+from backlog import not_ours, tidy
+from common import content, is_pointer
+from project_guard import staged_pairs
 
 C_LIKE = {".cs", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".java", ".kt", ".swift", ".go", ".rs", ".c", ".h", ".cpp", ".hpp", ".php", ".dart",
           ".scss", ".shader", ".hlsl", ".cginc", ".compute", ".glsl"}
 HASH = {".py", ".rb", ".sh", ".ps1", ".gd"}
 SKIP_PARTS = {"Plugins", "vendor", "third_party", "Samples", "node_modules", ".venv", "dist", "build"}
-UNITY_CREATE_TOOLS = {"mcp__UnityMCP__create_script", "mcp__UnityMCP__manage_script"}
+PLACE = ("file_path", "path", "uri", "file", "filename", "script_path")
+NEW_TEXT = {"contents", "content", "code", "text", "newtext", "new_text", "new_string", "replacement", "source"}
+WRITES = {"create", "write", "delete", "remove", "replace", "insert", "update", "edit", "edits", "modify", "rename", "move", "append"}
+READS = {"search", "find", "get", "read", "list", "post", "send", "validate", "check"}
+MOVES = ("source", "destination", "old_path", "new_path", "from", "to")
+DRIVE = re.compile(r"^/(?=[A-Za-z]:/)")
+SCHEME = re.compile(r"^\w+://(?:path/)?")
 
 C_RE = re.compile(
     r'(?P<s>\$*("{3,})(?:.|\n)*?\2|\$@"(?:[^"]|"")*"|@\$"(?:[^"]|"")*"|@"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"'
@@ -43,9 +53,9 @@ def added(old, new, ext):
     return list((Counter(comments(new, ext)) - Counter(comments(old, ext))).elements())
 
 
-def checked(path):
+def checked(path, root):
     p = Path(str(path).replace("\\", "/"))
-    return p.suffix.lower() in C_LIKE | HASH and not SKIP_PARTS.intersection(p.parts)
+    return not not_ours(root, tidy(path, root)) and p.suffix.lower() in C_LIKE | HASH and not SKIP_PARTS.intersection(p.parts)
 
 
 def read(path):
@@ -55,19 +65,71 @@ def read(path):
         return ""
 
 
-def hook_findings(payload):
+def opened(value):
+    if isinstance(value, str) and value.lstrip()[:1] in ("[", "{"):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+def texts_in(value, wanted=False):
+    if isinstance(value, dict):
+        return [t for key, part in value.items() for t in texts_in(part, key.lower() in NEW_TEXT)]
+    if isinstance(value, list):
+        return [t for part in value for t in texts_in(part, wanted)]
+    if isinstance(value, str) and wanted:
+        return [value]
+    return texts_in(opened(value)) if isinstance(value, str) and opened(value) is not value else []
+
+
+def script_path(data, label):
+    path = next((data[key] for key in PLACE if isinstance(data.get(key), str) and data[key].strip()), "")
+    path = DRIVE.sub("", SCHEME.sub("", unquote(path) if "://" in path else path)).replace("\\", "/")
+    name = data.get("name")
+    if isinstance(name, str) and name.strip() and Path(path).suffix.lower() not in C_LIKE | HASH:
+        path = f"{path.rstrip('/')}/{name}".lstrip("/") if path else name
+    if path and "unity" in label and Path(path).suffix.lower() not in C_LIKE | HASH and ("script" in label or "shader" in label):
+        path += ".shader" if "shader" in label else ".cs"
+    return path if Path(path).suffix.lower() in C_LIKE | HASH else ""
+
+
+def scripts_in(data, label):
+    data = opened(data)
+    if isinstance(data, list):
+        return [found for part in data for found in scripts_in(part, label)]
+    if not isinstance(data, dict):
+        return []
+    label = " ".join([label, *(data[key].lower() for key in ("tool", "action", "op", "operation", "type") if isinstance(data.get(key), str))])
+    verbs = set(re.split(r"[^a-z]+", label.split("__")[-1]))
+    if verbs & READS and not verbs & WRITES:
+        return []
+    ends = [str(data[key]).replace("\\", "/") for key in MOVES if verbs & {"move", "rename"} and isinstance(data.get(key), str)]
+    moved = [(place, []) for place in ends if Path(place).suffix.lower() in C_LIKE | HASH]
+    if moved:
+        return moved
+    path = script_path(data, label)
+    if not path:
+        return [found for part in data.values() for found in scripts_in(part, label)]
+    texts = texts_in(data)
+    return [(path, texts)] if texts or verbs & WRITES else []
+
+
+def engine_scripts(payload):
+    tool, data = payload.get("tool_name", ""), payload.get("tool_input")
+    if not tool.startswith("mcp__") or not isinstance(data, dict) or "repo" in data:
+        return []
+    return scripts_in(data, re.sub(r"(?<=[a-z])(?=[A-Z])", "_", tool).lower())
+
+
+def hook_findings(payload, root):
     tool = payload.get("tool_name", "")
     data = payload.get("tool_input") or {}
-    if tool in UNITY_CREATE_TOOLS:
-        contents = data.get("contents")
-        if not isinstance(contents, str):
-            return []
-        path = str(data.get("path") or data.get("name") or "Script.cs")
-        if not path.lower().endswith(".cs"):
-            path += ".cs"
-        return added("", contents, ".cs") if checked(path) else []
+    if tool.startswith("mcp__"):
+        return [c for path, texts in engine_scripts(payload) if checked(path, root) for c in added(read(Path(root, path)), "\n".join(texts), Path(path).suffix)]
     path = str(data.get("file_path", ""))
-    if not path or not checked(path):
+    if not path or not checked(path, root):
         return []
     ext = Path(path).suffix
     if tool == "Edit":
@@ -84,19 +146,11 @@ def hook_findings(payload):
 
 def staged_findings(repo):
     findings = []
-    fields = git(repo, "diff", "--cached", "--name-status", "-z", "-M", "--diff-filter=ACMR").split("\0")
-    i = 0
-    while i < len(fields) - 1:
-        status = fields[i]
-        if status[:1] in "RC":
-            old_path, path = fields[i + 1], fields[i + 2]
-            i += 3
-        else:
-            old_path = path = fields[i + 1]
-            i += 2
-        if checked(path):
-            for c in added(git(repo, "show", f"HEAD:{old_path}"), git(repo, "show", f":{path}"), Path(path).suffix):
-                findings.append((path, c))
+    for before, path in staged_pairs(repo):
+        if path and checked(path, repo):
+            old = content(repo, "HEAD", before) if before else ""
+            if not is_pointer(old):
+                findings += [(path, c) for c in added(old, content(repo, "", path), Path(path).suffix)]
     return findings
 
 
@@ -107,7 +161,7 @@ def path_findings(repo, paths):
             rel = Path(path).resolve().relative_to(Path(repo).resolve()).as_posix() if Path(path).is_absolute() else path.replace("\\", "/")
         except ValueError:
             continue
-        if checked(rel):
-            for c in added(git(repo, "show", f"HEAD:{rel}"), read(Path(repo, rel)), Path(rel).suffix):
+        if checked(rel, repo):
+            for c in added(content(repo, "HEAD", rel), read(Path(repo, rel)), Path(rel).suffix):
                 findings.append((rel, c))
     return findings

@@ -26,7 +26,9 @@ HIDDEN = shutil.ignore_patterns(".state", "work", "tests", "cases.json", "eval_f
 
 
 def cases():
-    return json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
+    data, own = json.loads((HERE / "cases.json").read_text(encoding="utf-8")), HERE.parent / "tests/cases.json"
+    extra = json.loads(own.read_text(encoding="utf-8")) if own.is_file() else {}
+    return {**data, "copy": extra.get("copy", []), **{part: data[part] + extra.get(part, []) for part in ("choice", "documents")}}
 
 
 def questions(data):
@@ -61,14 +63,14 @@ def prepare(target, root=ROOT):
     if target.exists():
         raise SystemExit(f"{target} exists; choose a new folder")
     shutil.copytree(root / "Brain", target / "Brain", ignore=HIDDEN)
-    for name in COPY:
+    data = cases()
+    for name in [*COPY, *data["copy"]]:
         source = root / name
         if source.is_dir():
             shutil.copytree(source, target / name)
         elif source.is_file():
             (target / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(source, target / name)
-    data = cases()
     (target / "eval").mkdir()
     (target / "eval" / "brain-version.txt").write_text(brain_version(root), encoding="utf-8")
     (target / "eval" / "TASKS.md").write_text(questions(data), encoding="utf-8")

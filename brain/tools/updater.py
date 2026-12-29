@@ -182,6 +182,8 @@ def commit(root, changed, before, new):
 def plan_join(root, new, names):
     import session
     summary = f"{JOIN} {new}: {len(names)} file(s) changed here and in the new version on the same lines"
+    if any(f"{JOIN} {new}:" in Backlog(root).read(name) for name in (OPEN, DONE)):
+        return None
     with locked(state_dir(root)) as held:
         log = Backlog(root)
         if held and summary not in log.read(OPEN) + log.read(DONE):
@@ -189,27 +191,29 @@ def plan_join(root, new, names):
     return None
 
 
-def install(root, folder, commit_id, new, conflicts_again=False):
+def install(root, folder, commit_id, new, take=False):
     old, before = installed(root), dirty(root)
     run_git(folder, "checkout", "-q", "-f", "--detach", commit_id)
     run_git(folder, "clean", "-q", "-ffdx")
     with tempfile.TemporaryDirectory() as given:
         report = Path(given) / "report.json"
-        done = subprocess.run([sys.executable, str(folder / "install.py"), "update", str(root), "--report", str(report)], cwd=folder, capture_output=True, encoding="utf-8", errors="replace",
+        done = subprocess.run([sys.executable, str(folder / "install.py"), "update", str(root), "--report", str(report), *(["--take"] if take else [])], cwd=folder, capture_output=True, encoding="utf-8", errors="replace",
                               env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"})
         if done.returncode or not report.is_file():
-            why = (done.stderr.strip().splitlines() or ["the installer stopped"])[-1][:400]
+            if report.is_file():
+                plan_join(root, new, json.loads(report.read_text(encoding="utf-8"))["clash"])
+            why = (done.stderr.strip().splitlines() or ["the installer stopped"])[-1][:900]
             return note(root, status="failed", version=new, refused=commit_id, text=why, told=False)
         facts = json.loads(report.read_text(encoding="utf-8"))
     kept = commit(root, set(facts["changed"]), before, new)
     joining = facts["conflict"]
-    if joining and not conflicts_again:
-        plan_join(root, new, joining)
+    if joining or facts["taken"]:
+        plan_join(root, new, joining + facts["taken"])
     return note(root, status="updated", version=new, was=short(old["version"]), committed=kept, joining=joining, joined=facts["joined"],
                 news=changes(folder, commit_id, old["version"], new), text="", refused="", told=False, at=time.time())
 
 
-def look(root, by_itself=False, only_look=False):
+def look(root, by_itself=False, only_look=False, take=False):
     root = Path(root)
     if by_itself and (mode(root) is False or time.time() - record(root).get("checked", 0) < EACH):
         return record(root)
@@ -241,7 +245,7 @@ def look(root, by_itself=False, only_look=False):
             return note(root, checked=time.time() - EACH + SOON, status="waiting", version=new, was=short(old), text=reason)
         note(root, checked=time.time())
         try:
-            return install(root, folder, commit_id, new)
+            return install(root, folder, commit_id, new, take)
         except Later as error:
             shutil.rmtree(folder, ignore_errors=True)
             return note(root, status="unreachable", text=str(error))
@@ -286,6 +290,7 @@ def main(argv=None, root=ROOT):
     top.add_argument("--check", action="store_true", help="only look")
     top.add_argument("--by-itself", action="store_true", help="for the background: at most once an hour, and as the settings say")
     top.add_argument("--conflicts", action="store_true", help="put the new texts that wait for joining in Brain/.update again")
+    top.add_argument("--take", action="store_true", help="when tools of this project clash with the new version: use the new ones, and keep yours in Brain/work")
     top.add_argument("--resolved", nargs="*", metavar="file", help="you joined these files (none: all that wait)")
     a = top.parse_args(argv)
     try:
@@ -293,7 +298,7 @@ def main(argv=None, root=ROOT):
             folder = again(root)
             command = ["resolved", str(root), *(a.resolved or [])] if a.resolved is not None else ["update", str(root)]
             return subprocess.run([sys.executable, str(folder / "install.py"), *command], cwd=folder).returncode
-        value = look(root, a.by_itself, a.check)
+        value = look(root, a.by_itself, a.check, a.take)
     except (Later, OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1

@@ -41,7 +41,7 @@ You can change each one per project in the Brain Hub, under Settings, or in `Bra
 | **No comments in code.** Scripts consist solely of code, and a check stops new comments | A comment costs tokens each time it is read, and becomes wrong when the code changes while nothing checks it. Agents trust it and make mistakes. Clear names say the same and stay true | `guards.comments`: `false`, or `--allow-comments` with `init` |
 | **Claim before you change.** One agent per item and per file; an edit of a file that another agent claimed is refused | Agents do not see each other's conversations, so this prevents double and lost work | `guards.claims`: `false` |
 | **Live between computers.** Claims and the backlog go through the Git remote of your project at once, without a commit | Two people otherwise do the same work twice. It needs no server and no extra account. Everyone who can read the remote can read the backlog | `share_live`: `false` |
-| **Skill first.** An agent is stopped once when it starts work without reading the skill for it | A skill that nobody read has no use | `guards.skills`: `false` |
+| **Skill first.** Each task gets at most three skills, only those that fit. An agent is stopped once when a tool, file or command shows that work starts without its skill | A skill that nobody read has no use, and one that the work does not need costs tokens | `guards.skills`: `false` |
 | **New code comes with tests** (on with the pack `coding`). A commit with new code that no test reaches is refused | Code without a test breaks unseen when the next agent changes it. Work that only a person can judge is listed as an exception | `guards.tests`: `false`, or `tests.without` for some paths |
 | **It updates itself.** The Brain installs each new tested version, and keeps what your project changed | Repairs and new best practices reach all your projects without work | `auto_update`: `"ask"` or `false`; `update_commit`: `false` to commit updates yourself |
 | **The Hub opens by itself**, at most once a day and only when it is not open | You see at once what waits for you | `open_hub`: `false`, and open `Brain/Hub.html` yourself |
@@ -111,6 +111,7 @@ Each project looks for a new version of this repository when a session starts an
 | A file of the Brain that you did not change | Gets the new version |
 | A file that you changed, on other lines than the new version | Both changes are joined |
 | A file that both changed on the same lines | Yours stays, and an item on the backlog asks an agent to join them |
+| A tool of the Brain (`Brain/tools`) that you changed, and that clashes with the new version | The update is taken back and an item is on the backlog. `update --take` then uses the new tools and keeps yours aside, to put back what you still need |
 | A version that does not start in your project | Is taken back completely, and you hear it |
 
 It waits while an agent works on files of the Brain or a merge is not finished. The update is one commit on your computer with only its own files; it never pushes. An agent tells you in one line what is new ([CHANGES.md](CHANGES.md)).

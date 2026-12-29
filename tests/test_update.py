@@ -124,6 +124,46 @@ class Update(Project):
         self.good("update", "--resolved")
         self.assertFalse((self.root / "Brain/.update").exists())
 
+    def test_own_tools_that_clash_are_named_and_can_be_kept_aside(self):
+        ours = self.text("Brain/tools/recall.py").replace("COMMITS = 3000", "COMMITS = 5")
+        self.put("Brain/tools/recall.py", ours)
+        self.git("commit", "-qam", "ours")
+        for name, old, new in (("recall", "COMMITS = 3000", "COMMITS = 4000\nFRESH = 1"), ("doctor", "import recall\n", "")):
+            path = f"brain/tools/{name}.py"
+            text = self.text(path, self.home).replace(old, new)
+            self.put(path, text if name == "recall" else "from recall import FRESH\n" + text, self.home)
+        self.release("99.0.0")
+        out = self.bad("update")
+        self.assertIn("Brain/tools/recall.py", out)
+        self.assertIn("--take", out)
+        self.assertEqual(self.text("Brain/tools/recall.py"), ours)
+        self.assertEqual(self.text("Brain/BACKLOG.md").count("Join the Brain update 99.0.0"), 1)
+        self.bad("update")
+        self.assertEqual(self.text("Brain/BACKLOG.md").count("Join the Brain update 99.0.0"), 1)
+        self.good("update", "--take")
+        self.assertIn("COMMITS = 4000", self.text("Brain/tools/recall.py"))
+        self.assertEqual(self.text("Brain/work/brain-update-99.0.0/tools/recall.py"), ours)
+        self.good("doctor")
+
+    def test_a_tool_that_clashes_stops_the_update_even_when_the_mix_starts(self):
+        self.put("Brain/tools/recall.py", self.text("Brain/tools/recall.py").replace("COMMITS = 3000", "COMMITS = 5"))
+        self.put("Brain/.update/waits.md", "from an earlier update\n")
+        self.git("add", "-Af")
+        self.git("commit", "-qm", "ours")
+        self.put("brain/tools/recall.py", self.text("brain/tools/recall.py", self.home).replace("COMMITS = 3000", "COMMITS = 4000"), self.home)
+        self.release("99.0.0")
+        self.assertIn("--take", self.bad("update"))
+        self.assertEqual(self.text("Brain/.update/waits.md"), "from an earlier update\n")
+        self.good("update", "--take")
+        self.assertFalse((self.root / "Brain/.update").exists())
+        self.put("Brain/tools/recall.py", self.text("Brain/tools/recall.py").replace("COMMITS = 4000", "COMMITS = 6"))
+        self.put("brain/tools/recall.py", self.text("brain/tools/recall.py", self.home).replace("COMMITS = 4000", "COMMITS = 4001"), self.home)
+        self.release("99.0.0")
+        code, out = call([sys.executable, self.home / "install.py", "update", self.root, "--take"], self.home)
+        self.assertEqual(code, 0, out)
+        self.assertIn("COMMITS = 5", self.text("Brain/work/brain-update-99.0.0/tools/recall.py"))
+        self.assertIn("COMMITS = 6", self.text("Brain/work/brain-update-99.0.0-2/tools/recall.py"))
+
     def test_a_broken_version_is_taken_back_and_left_alone(self):
         self.put("brain/tools/session.py", "broken(\n", self.home)
         self.release("99.0.0")

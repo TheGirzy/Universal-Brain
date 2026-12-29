@@ -1,0 +1,1 @@
+task;;enem(?:y|ies)|monsters?|boss (?:fights?|attacks?|phases?|battles?)|(?:new|final) boss|bosses|zombies?|spawn (?:rules?|points?|rates?|waves?)|enemy ai|encounters?|jump ?scares?

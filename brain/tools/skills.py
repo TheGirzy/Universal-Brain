@@ -1,12 +1,26 @@
+import argparse
+import math
 import re
+import sys
+from collections import Counter
 from pathlib import Path
 
 import skill_guard
+from common import ROOT, git, paths_of
+from recall import words
 
 MARK = "This is a discovery stub."
 SKILL_STUBS = (".claude/skills", ".agents/skills")
 ROLE_STUBS = ".claude/agents"
 INDEX = "Brain/skills/INDEX.md"
+GATES = {"task-workflow", "specification", "verification", "git-integration", "autonomous-mode", "grow-the-brain"}
+MOST = 3
+ENOUGH = 3
+NEAR = 0.5
+NAMED = 5
+COMMON = set(words("""use used before after when any also only not new old make makes made making change changed changes create review judge improve keep need needs add set
+    work working works task project thing something read write part one two all each every other them they you your its into with without between start fix repair correct
+    replace update app good fast kind way own time place person people"""))
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -21,7 +35,8 @@ def front(path):
 
 
 def entries(root):
-    skills = {p.parent.name: front(p) for p in sorted((root / "Brain/skills").glob("*/SKILL.md"))}
+    off = paths_of(root, "skills_off")
+    skills = {p.parent.name: front(p) for p in sorted((root / "Brain/skills").glob("*/SKILL.md")) if p.parent.name not in off}
     roles = {p.stem: front(p) for p in sorted((root / "Brain/roles").glob("*.md"))}
     return skills, roles
 
@@ -108,3 +123,48 @@ def problems(root):
     if stale or gone:
         found.append(f"stubs or index are out of date ({len(stale) + len(gone)}): run `python Brain/tools/brain.py sync`")
     return found
+
+
+def expanded(root, files):
+    from backlog import covers
+    known = git(root, "ls-files", "-co", "--exclude-standard", "-z").split("\0") if any(not (root / f).is_file() for f in files) else []
+    return list(dict.fromkeys(name for f in files for name in ([k for k in known if k and covers(f.rstrip("/"), k)] or [f])))
+
+
+def ranked(root, task, files=()):
+    skills, _ = entries(root)
+    asked = set(words(task)) - COMMON
+    texts = {name: (set(words(name.replace("-", " "))), set(words(f"{name.replace('-', ' ')} {facts.get('description', '')}"))) for name, facts in skills.items()}
+    seen = Counter(w for _, about in texts.values() for w in about)
+    value = {name: (len(asked & about) >= ENOUGH and name not in GATES) * sum(math.log(1 + len(texts) / seen[w]) * (1.5 if w in title else 1) for w in asked & about) for name, (title, about) in texts.items()}
+    for skill, kind, _, pattern in skill_guard.rules_of(root):
+        if kind == "task" and skill in value:
+            value[skill] += NAMED * min(2, len({m[0].casefold() for m in re.finditer(rf"(?<!\w)(?:{pattern})(?!\w)", task, re.I)}))
+    real = expanded(root, files)
+    sure = [skill for skill, kind, _, pattern in skill_guard.rules_of(root) if kind == "file" and real and 2 * sum(bool(re.search(pattern, f)) for f in real) >= len(real)]
+    best = max(value.values(), default=0)
+    close = [name for name in sorted(value, key=lambda n: (-value[n], n)) if value[name] >= max(1, NEAR * best)]
+    return list(dict.fromkeys([*sure, *close]))[:MOST]
+
+
+def for_item(root, task, files=()):
+    return [name for name in ranked(Path(root), task, files) if name not in GATES]
+
+
+def main(argv=None, root=ROOT):
+    top = argparse.ArgumentParser(prog="brain.py skills", description="Choose the few skills that fit a task. Say in a few English words what the work is")
+    top.add_argument("words", nargs="*")
+    top.add_argument("--files", nargs="+", default=[], help="the files that the work changes")
+    a = top.parse_args(argv)
+    skills, _ = entries(root)
+    found = ranked(root, " ".join(a.words), [f.replace("\\", "/") for f in a.files])
+    for name in found:
+        print(f"Brain/skills/{name}/SKILL.md: {skills[name].get('description', '').strip(chr(34))}")
+    rest = ", ".join(name for name in skills if name not in found)
+    print(f"Read only those of these that the work needs, in full. The others stay closed until the work turns to them: {rest}" if found else
+          f"No skill clearly fits these words. Read one only when its name covers the work: {rest}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

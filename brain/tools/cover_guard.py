@@ -3,8 +3,8 @@ from pathlib import Path
 
 import code_map
 from affected import TEST, tests_for
-from backlog import covers
-from common import config
+from backlog import covers, not_ours
+from common import config, is_pointer
 from project_guard import at, on_disk, staged_pairs
 
 NEAR = 3
@@ -57,17 +57,20 @@ def untested(root):
         return []
     fresh, moved = {}, set()
     for before, after in pairs:
-        was = behaviour(at(root, "HEAD", before), before) if before and is_code(before) else set()
+        earlier = at(root, "HEAD", before) if before and is_code(before) else ""
+        if is_pointer(earlier):
+            continue
+        was = behaviour(earlier, before) if earlier else set()
         text = at(root, "", after) if after and is_code(after) else ""
         now = behaviour(text, after) if text else set()
         moved |= was - now
-        if now - was and not excused(root, after) and not INSIDE.search(text) and not set(after.split("/")[:-1]) & code_map.SKIP:
+        if now - was and not excused(root, after) and not not_ours(root, after) and not INSIDE.search(text) and not set(after.split("/")[:-1]) & code_map.SKIP:
             fresh[after] = now - was
     fresh = {path: made - moved for path, made in fresh.items() if made - moved}
     if not fresh:
         return []
     the_map = code_map.Map(root)
-    return [f"{path}: new code ({', '.join(sorted(made)[:4])}) that no test reaches. Add a test to this commit (skill test-design). When only a person can judge it, add the path with the reason to `tests.without` in Brain/project.json, with the owner's yes"
+    return [f"{path}: new code ({', '.join(sorted(made)[:4])}) that no test reaches. Add a test to this commit (skill test-design). When only a person can judge it, add the path with the reason to `tests.without` in Brain/project.json, with the approval that Brain/PROJECT.md asks for"
             for path, made in sorted(fresh.items()) if path in the_map.files and not reached(the_map, path)]
 
 

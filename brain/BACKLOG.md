@@ -20,6 +20,8 @@ Only open items. Finished ones are in [BACKLOG-DONE.md](BACKLOG-DONE.md). Use th
 - `For` is `anyone` or an agent, with the skills to read in brackets. `codex` also fits `codex-1`.
 - `kept as feature` is the owner's decision: that behaviour stays as it is, and needs no new report.
 - Commit both backlog files together. The commit check refuses a wrong row, or a row that disappeared.
+- Before a `git pull`: commit both backlog files. After it: `live`, then `check`. Two items that met with one number are both kept, and you hear the new number.
+- To open a closed item again: put its row back with a new state, for example `approved (<date>)`, and remove its line from the closed list. After `live --repair`, look at `active`.
 
 | State | Meaning |
 |---|---|

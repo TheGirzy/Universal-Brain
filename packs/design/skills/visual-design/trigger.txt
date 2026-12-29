@@ -1,0 +1,1 @@
+task;;posters?|logos?|brand(?:ing)?|illustrations?|flyers?|leaflets?|packaging|icons?|banners?|presentations?|slides?|typograph\w+|colou?r palettes?

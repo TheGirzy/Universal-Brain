@@ -5,7 +5,7 @@ The one place where any agent, of any company or model, finds how to work here. 
 ## What to read
 
 1. [RULES.md](RULES.md) and [PROJECT.md](PROJECT.md), always. PROJECT.md is the owner's: it wins.
-2. The skill for your work: [skills/INDEX.md](skills/INDEX.md).
+2. The few skills for your work: `python Brain/tools/brain.py skills <what the work is>`. All of them, for people: [skills/INDEX.md](skills/INDEX.md).
 3. For a subject that the owner may have settled, search [decisions/DECISIONS.md](decisions/DECISIONS.md).
 
 ## Where things are

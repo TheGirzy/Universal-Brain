@@ -10,12 +10,13 @@ import time
 from pathlib import Path
 
 import backlog
-from backlog import ADDED, BY, CELLS, DONE, OPEN, PRIORITIES, PRIORITY, STATUS, SUMMARY, Backlog, cells, fresh_file, identity, line, overlap
+from backlog import ADDED, BY, CELLS, DONE, NEW, OPEN, PRIORITIES, PRIORITY, STATUS, SUMMARY, Backlog, cells, fresh_file, identity, line, overlap, owner
 from common import TOOL, config, git, locked, main_root, read_json, safe_name, state_dir, write
 
 REF = "refs/brain/live"
 FILE = "live.json"
 TRIES = 12
+ENDS = 6
 PATIENCE = 20
 QUICK = 6
 RETRY_AFTER = 300
@@ -26,6 +27,8 @@ WHOLE_QUICK = 12
 HISTORY = 2000
 DENIED = "may not write"
 LOCK_STALE = 120
+NOTES = 40
+NOTE_AGE = 86400
 MOVED_KEPT = 14 * 86400
 SHARED = ("task", "agent", "session", "files", "since", "before", "computer")
 READS = ("next", "waiting", "active", "check")
@@ -109,7 +112,7 @@ def told(root, *args, **more):
 
 
 def empty():
-    return {"rows": {}, "closed": {}, "claims": {}, "last": 0, "past": {}}
+    return {"rows": {}, "closed": {}, "claims": {}, "last": 0, "past": {}, "born": ""}
 
 
 def texts(value, size=None):
@@ -118,9 +121,10 @@ def texts(value, size=None):
 
 def sound(state):
     return (isinstance(state, dict) and all(isinstance(state.get(k, {}), dict) for k in ("rows", "closed", "claims", "past")) and isinstance(state.get("last", 0), int)
+            and isinstance(state.get("born", ""), str)
             and all(re.fullmatch(r"B\d+", i) for k in ("rows", "closed", "claims") for i in state.get(k, {}))
             and all(texts(row, CELLS) for row in state.get("rows", {}).values())
-            and all(isinstance(c, dict) and texts(c.get("row"), 6) and (c.get("of") is None or texts(c["of"], 4)) for c in state.get("closed", {}).values())
+            and all(isinstance(c, dict) and texts(c.get("row"), ENDS) and (c.get("of") is None or texts(c["of"], 4)) for c in state.get("closed", {}).values())
             and all(isinstance(c, dict) and set(SHARED) <= set(c) and texts(c["files"]) and isinstance(c["agent"], str) and isinstance(c["task"], str)
                     and backlog.is_time(str(c["since"])) for c in state.get("claims", {}).values())
             and all(texts(p) for p in state.get("past", {}).values()))
@@ -154,6 +158,8 @@ def fetch(root, where, patience):
 
 
 def push(root, where, state, stamp, patience):
+    if not sound(state):
+        raise Unreachable("the backlog or Brain/.state/claims.json of this computer has a damaged part")
     text = json.dumps(state, ensure_ascii=False, sort_keys=True, indent=1)
     blob = told(root, "hash-object", "-w", "--stdin", stdin=text).strip()
     tree = told(root, "mktree", stdin=f"100644 blob {blob}\t{FILE}\n").strip()
@@ -178,18 +184,29 @@ def open_rows(text):
 
 
 def shared_claim(claim, here):
-    return {**{key: claim.get(key) for key in SHARED}, "computer": claim.get("computer") or here}
+    return {**{key: claim.get(key) for key in SHARED}, "files": claim.get("files") or [], "computer": claim.get("computer") or here}
 
 
-def local_state(root, log, here):
+def local_state(root, log, here, known_claims):
     memory = log.memory()
-    return {"rows": open_rows(log.read(OPEN)), "done": {r[0]: r for r in backlog.rows(log.read(DONE))},
-            "claims": {i: shared_claim(c, here) for i, c in memory["claims"].items()}, "last": memory["last"],
-            **{"made": {}, "ended": {}, **read_json(fresh_file(root), {})}}
+    claims = {i: shared_claim(c, here) for i, c in memory["claims"].items()} if log.knows_claims() else known_claims
+    return {"rows": open_rows(log.read(OPEN)), "done": open_rows(log.read(DONE)), "claims": claims, "last": memory["last"],
+            **{"made": {}, "ended": {}, "lines": {}, **read_json(fresh_file(root), {})}}
+
+
+def core(summary):
+    return backlog.bare(summary).split(" **Stopped ")[0]
+
+
+def reworded(one, two):
+    mine, theirs = set(backlog.words(core(one))), set(backlog.words(core(two)))
+    return len(mine & theirs) >= backlog.ALIKE * max(1, min(len(mine), len(theirs)))
 
 
 def same_item(one, two):
-    return one[:2] == two[:2] and (one[2] == two[2] or one[3] == two[3])
+    if one[:2] != two[:2]:
+        return False
+    return core(one[2]) == core(two[2]) or NEW not in one[4:] and one[3] == two[3] and reworded(one[2], two[2])
 
 
 def mark(row):
@@ -204,11 +221,35 @@ def remember(past, ident, row):
 
 def history(root):
     past = {}
-    for text in git(root, "log", "--all", f"-{HISTORY}", "-p", "--format=", "--", OPEN).splitlines():
+    for text in git(root, "log", "HEAD", f"-{HISTORY}", "-p", "--format=", "--", OPEN).splitlines():
         if re.match(r"[-+]\| B\d+ \|", text):
             row = cells(text[1:])
             remember(past, row[0], row)
     return past
+
+
+class Branch:
+    def __init__(self, root):
+        self.root, self.files = root, {}
+
+    def rows(self, name, ident):
+        if name not in self.files:
+            found = self.files[name] = open_rows(git(self.root, "show", f"HEAD:{name}"))
+            for text in git(self.root, "log", "HEAD", f"-{HISTORY}", "-p", "--format=", "--", name).splitlines():
+                if re.match(r"[-+]\| B\d+ \|", text):
+                    row = cells(text[1:])
+                    found.setdefault(row[0], []).append(row)
+        return self.files[name].get(ident, [])
+
+    def name(self):
+        return git(self.root, "symbolic-ref", "-q", "HEAD").strip()
+
+    def holds(self, name, row):
+        return row in open_rows(git(self.root, "show", f"HEAD:{name}")).get(row[0], [])
+
+
+def related(one, two):
+    return one[:2] == two[:2] or core(one[2]) == core(two[2])
 
 
 def join(ident, before, mine, theirs, notes):
@@ -227,35 +268,92 @@ def join(ident, before, mine, theirs, notes):
 
 
 class Merge:
-    def __init__(self, base, claims_base, local, live, committed, files, taken=None):
+    def __init__(self, base, claims_base, local, live, committed, files, taken=None, branch=None):
         self.first, self.base = base is None, base or {"rows": {}, "closed": {}}
         self.claims_base, self.local, self.live, self.committed, self.files = claims_base, local, live, committed, files
-        self.taken = taken or {"rows": {}, "done": {}}
+        self.taken, self.branch = taken or {"rows": {}, "done": {}}, branch
         self.out, self.notes, self.moved, self.moved_done = json.loads(json.dumps(live)), [], {}, {}
+        self.kept, self.first_number = {}, {}
         self.out["last"] = max([live["last"], local["last"], *(backlog.number(i) for i in [*live["rows"], *live["closed"], *local["rows"], *local["done"]])])
         for ident, found in local["rows"].items():
             self.open_item(ident, [r for r in found if len(r) == CELLS])
-        for ident, row in local["done"].items():
-            if len(row) == 6 and row != self.taken["done"].get(ident):
-                self.done_item(ident, row)
+        for ident, found in local["done"].items():
+            self.done_items(ident, [r for r in found if len(r) == ENDS and r not in self.taken["done"].get(ident, []) and not self.was_seen(ident, r)])
         for ident in self.out["closed"]:
             self.out["rows"].pop(ident, None)
-        self.reorder({**self.moved, **self.moved_done})
+        self.reorder()
         self.open_circles()
         self.claims()
         for ident in sorted(set(self.base["rows"]) & set(live["rows"]) & set(committed) - set(local["rows"]) - set(local["done"]), key=backlog.number):
             self.notes.append(f"{ident} was removed from {OPEN} by hand and is back. Close it with `done --result dropped`, so that every computer knows")
 
     def is_old(self, ident, row):
-        return mark(row) in self.live["past"].get(ident, []) and (self.first or row in self.committed.get(ident, []))
+        return self.was_seen(ident, row) and (self.first or row in self.committed.get(ident, []))
+
+    def was_seen(self, ident, row):
+        return mark(row) in self.live["past"].get(ident, [])
+
+    def shared_as(self, ident):
+        rows = [r for r in (self.base["rows"].get(ident), self.live["rows"].get(ident)) if r]
+        return rows, [identity(r) for r in rows] + [c["of"] for c in (self.base["closed"].get(ident), self.live["closed"].get(ident)) if c and c.get("of")]
+
+    def on_branch(self, ident, known, row=None):
+        rows = [r for r in self.branch.rows(OPEN, ident) if len(r) == CELLS and not (row and core(r[SUMMARY]) == core(row[SUMMARY]))]
+        return any(identity(r)[:2] == who[:2] and (core(identity(r)[2]) == core(who[2]) or self.was_seen(ident, r)) for r in rows for who in known)
+
+    def last_open(self, ident):
+        return next((identity(r) for r in self.branch.rows(OPEN, ident) if len(r) == CELLS), None)
+
+    def foreign(self, ident, row):
+        rows, known = self.shared_as(ident)
+        if ident not in {**self.base["rows"], **self.base["closed"]} or row in rows or self.was_seen(ident, row) or row in self.taken["rows"].get(ident, []):
+            return False
+        who = identity(row)
+        if known:
+            if any(core(who[2]) == core(k[2]) for k in known):
+                return False
+            if not any(related(who, k) for k in known) or self.twin(ident, who) or self.closed_twin(ident, who):
+                return True
+            return self.branch.holds(OPEN, row) and not self.on_branch(ident, known, row)
+        return ident in self.local["done"] or self.branch.holds(OPEN, row) and self.base["closed"][ident]["row"] not in self.branch.rows(DONE, ident)
+
+    def closes_another(self, ident, row):
+        return self.branch.holds(DONE, row) and not self.on_branch(ident, self.shared_as(ident)[1])
 
     def is_edit(self, ident, row, before, theirs):
         if row in (before, theirs) or row in self.taken["rows"].get(ident, []) or self.is_old(ident, row):
             return False
         return before is None or same_item(identity(row), identity(before)) or identity(row)[:2] == identity(before)[:2]
 
+    def twin(self, ident, who):
+        same = [i for i, r in self.out["rows"].items() if [*identity(r)[:2], core(r[backlog.SUMMARY])] == [*who[:2], core(who[2])]]
+        return next((i for i in same if i != ident and (i in self.live["rows"] or i not in self.local["rows"])), None)
+
+    def closed_twin(self, ident, who):
+        ends = {i: c["of"] for i, c in self.out["closed"].items() if c["of"]}
+        return next((i for i, of in ends.items() if i != ident and [*of[:2], core(of[2])] == [*who[:2], core(who[2])]), None)
+
+    def keep(self, ident, row, chosen):
+        known = [identity(r) for r in (chosen, self.live["rows"].get(ident), self.base["rows"].get(ident)) if r]
+        known += [self.live["closed"][ident]["of"]] if self.live["closed"].get(ident, {}).get("of") else []
+        anew = not self.live["rows"] and not self.live["closed"]
+        old = not anew and mark(row) in self.live["past"].get(ident, [])
+        if old or row in self.taken["rows"].get(ident, []) or any(same_item([*identity(row), NEW], who) for who in known):
+            return
+        if self.twin(ident, identity(row)) or self.closed_twin(ident, identity(row)):
+            remember(self.out["past"], ident, row)
+            return
+        new = self.renumber(ident, row)
+        self.kept[ident] = (new, self.made_here(ident, row))
+        self.first_number[new] = ident
+        self.out["rows"][new] = [new, *row[1:STATUS], "open" if backlog.TAKEN.fullmatch(row[STATUS]) else row[STATUS], *row[STATUS + 1:]]
+
+    def made_here(self, ident, row):
+        made = self.local["made"].get(ident)
+        return bool(made) and same_item([*made, NEW], identity(row))
+
     def renumber(self, ident, row):
-        twin = next((i for i, r in self.out["rows"].items() if r[1:] == row[1:] and i not in self.local["rows"]), None)
+        twin = self.twin(ident, identity(row)) or self.closed_twin(ident, identity(row))
         if not twin:
             self.out["last"] += 1
         new = twin or f"B{self.out['last']:03d}"
@@ -267,65 +365,144 @@ class Merge:
         if not found:
             return
         theirs, closed, before = self.live["rows"].get(ident), self.live["closed"].get(ident), self.base["rows"].get(ident)
-        head, made = self.committed.get(ident, []), ident in self.local["made"]
-        mine = next((r for r in found if self.is_edit(ident, r, before, theirs)), theirs if theirs in found else found[0])
-        twin = self.planned_there(ident, mine)
-        if twin:
+        head, made = self.committed.get(ident, []), any(related(self.local["made"].get(ident, []), identity(r)) for r in found if ident in self.local["made"])
+        own = next((r for r in found if made and same_item([*self.local["made"][ident], NEW], identity(r))), None)
+        known = before or theirs
+        strict = [NEW] if known in found else []
+        edits = [r for r in found if self.is_edit(ident, r, before, theirs) and (len(found) == 1 or not known or same_item([*identity(r), *strict], identity(known)))]
+        mine = own or next(iter(edits), theirs if theirs in found else found[0])
+        for other in found:
+            if other != mine:
+                self.keep(ident, other, mine)
+        planned = self.planned_there(ident, mine)
+        if planned:
             remember(self.out["past"], ident, mine)
-            if twin != ident:
-                self.moved[ident] = twin
-                self.notes.append(f"{ident} of this computer is now {twin}: another computer planned the same check first")
+            if planned != ident:
+                self.moved[ident] = planned
+                self.notes.append(f"{ident} of this computer is now {planned}: another computer planned the same check first")
             return
         other = identity(theirs) if theirs else closed["of"] if closed else None
-        same = other and (same_item(identity(mine), other) or self.first and mine in head and identity(mine)[:2] == other[:2])
-        if (theirs or closed) and before is None and ident not in self.base["closed"] and not self.is_old(ident, mine) and (not same if other else made):
+        if self.foreign(ident, mine):
+            self.keep(ident, mine, before)
+            return
+        same = other and (same_item([*identity(mine), *([NEW] if made else [])], other) or self.first and not made and mine in head and identity(mine)[:2] == other[:2]
+                          and self.on_branch(ident, [other], mine) and not self.twin(ident, identity(mine)) and not self.closed_twin(ident, identity(mine)))
+        if (theirs or closed) and before is None and ident not in self.base["closed"] and (made or not self.is_old(ident, mine)) and (not same if other else made):
             self.moved[ident] = self.renumber(ident, mine)
-            self.out["rows"][self.moved[ident]] = [self.moved[ident], *mine[1:]]
+            if self.moved[ident] not in self.out["closed"]:
+                self.out["rows"][self.moved[ident]] = [self.moved[ident], *mine[1:]]
         elif not theirs and not closed:
             self.out["rows"][ident] = mine
         elif closed:
             if ident in self.base["closed"] and ident not in self.local["done"] and mine not in self.taken["rows"].get(ident, []) and not self.is_old(ident, mine):
+                if self.was_seen(ident, mine):
+                    self.notes.append(f"{ident} stays closed: an old row of it came back, and it is removed. To open the item again, give that row a new state")
+                    return
+                if closed["row"] not in self.branch.rows(DONE, ident) and (self.branch.holds(OPEN, mine) or self.base.get("branch", self.branch.name()) != self.branch.name()):
+                    remember(self.out["past"], ident, mine)
+                    self.notes.append(f"{ident} stays closed: it was closed elsewhere while this branch still had it open")
+                    return
                 del self.out["closed"][ident]
                 self.out["rows"][ident] = mine
                 remember(self.out["past"], ident, closed["row"])
                 self.notes.append(f"{ident} is open again")
         elif self.is_edit(ident, mine, before, theirs):
             joined = join(ident, before or next((r for r in head if r != mine), None), mine, theirs, self.notes)
-            if ident in self.live["claims"] and self.local["claims"].get(ident) in (None, self.live["claims"][ident]):
+            claim = self.live["claims"].get(ident)
+            released = ident not in self.local["claims"] and self.claims_base.get(ident) == claim
+            if claim and not released and self.local["claims"].get(ident) in (None, claim):
                 joined[STATUS] = theirs[STATUS]
             self.out["rows"][ident] = joined
 
+    def done_items(self, ident, found):
+        shared, ended = self.live["closed"].get(ident), self.local["ended"].get(ident)
+        if shared and shared["row"] in found and ended and shared["of"] and not same_item(ended, shared["of"]) and self.local["lines"].get(ident) == shared["row"]:
+            own = shared["row"]
+        elif shared and shared["row"] in found:
+            found = [r for r in found if r != shared["row"]]
+            if ended and shared["of"] and same_item(ended, shared["of"]) and self.local["lines"].get(ident) in found:
+                remember(self.out["past"], ident, self.local["lines"][ident])
+                found.remove(self.local["lines"][ident])
+            fixed = [r for r in found if r[4] == shared["row"][4]]
+            own = fixed[-1] if fixed and not ended else None
+        elif len(found) > 1:
+            line = self.local["lines"].get(ident, [])
+            own = next((r for r in found if r[1:] == line[1:]), found[-1])
+        else:
+            own = found[0] if found else None
+        if own:
+            self.done_item(ident, own)
+        for row in found:
+            if row != own:
+                remember(self.out["past"], ident, row)
+                self.out["last"] += 1
+                new = f"B{self.out['last']:03d}"
+                self.out["closed"][new] = {"row": [new, *row[1:]], "of": None}
+                self.notes.append(f"{ident}, `{row[4][:80]}`, is now {new}: two closed items had one number")
+
     def done_item(self, ident, row):
         closed, theirs, ended = self.live["closed"].get(ident), self.live["rows"].get(ident), self.local["ended"].get(ident)
-        if mark(row) in self.live["past"].get(ident, []) or ident in self.base["closed"]:
+        if ident in self.base["closed"] and not ended:
+            if closed and row != closed["row"] and (row[4] == closed["row"][4] or row[3] == closed["row"][3] and reworded(row[4], closed["row"][4])) and closed["row"] == self.base["closed"][ident]["row"]:
+                remember(self.out["past"], ident, closed["row"])
+                self.out["closed"][ident] = {**closed, "row": row}
             return
         other = closed["of"] if closed else identity(theirs) if theirs else None
-        if closed and (not ended or row == closed["row"] or other and same_item(ended, other)):
+        if closed and (not ended or (same_item(ended, other) if other else row == closed["row"])):
             if ended and row != closed["row"]:
                 remember(self.out["past"], ident, row)
                 self.notes.append(f"{ident} was closed on another computer first ({closed['row'][4][:80]}); that row stays, and the text from here goes: {row[4]}")
             return
+        if theirs and not closed and not ended and ident in self.base["rows"] and self.closes_another(ident, row):
+            remember(self.out["past"], ident, row)
+            who = self.last_open(ident)
+            if not (who and self.closed_twin(ident, who)):
+                self.out["last"] += 1
+                new = f"B{self.out['last']:03d}"
+                self.out["closed"][new] = {"row": [new, *row[1:]], "of": who}
+                self.notes.append(f"{ident}, `{row[4][:80]}`, closed on another branch, is now {new}: {ident} is another item, and it stays open")
+            return
+        kept = self.out["rows"].get(ident)
+        if not closed and not theirs and kept and (ident in self.local["made"] or ended and not same_item(ended, identity(kept))):
+            self.moved[ident] = self.renumber(ident, kept)
+            self.out["rows"][self.moved[ident]] = [self.moved[ident], *self.out["rows"].pop(ident)[1:]]
         if not closed and not theirs:
-            self.out["closed"][ident] = {"row": row, "of": ended}
+            self.out["closed"][ident] = {"row": row, "of": ended[:4] if ended else self.last_open(ident)}
         elif theirs and (same_item(ended, other) if ended else ident not in self.local["rows"] and (ident in self.base["rows"] or self.first and row[3] >= theirs[ADDED])):
             self.out["closed"][ident] = {"row": row, "of": other}
             claim = self.live["claims"].get(ident)
             if claim and claim != self.claims_base.get(ident) and claim != self.local["claims"].get(ident):
                 self.notes.append(f"{ident} was closed here while {claim['agent']} worked on it on another computer; tell the owner")
-        elif ended:
-            self.out["last"] += 1
-            new = f"B{self.out['last']:03d}"
+        elif ended and self.closed_twin(ident, ended):
             remember(self.out["past"], ident, row)
+        elif ended:
+            new = self.twin(ident, ended)
+            if not new:
+                self.out["last"] += 1
+                new = f"B{self.out['last']:03d}"
+            remember(self.out["past"], ident, row)
+            claim = self.live["claims"].get(new)
+            if claim and claim != self.local["claims"].get(new):
+                self.notes.append(f"{ident}, closed on this computer, is {new} and stays open: {claim['agent']} works on it on another computer")
+                return
             self.moved_done[ident] = new
-            self.out["closed"][new] = {"row": [new, *row[1:]], "of": ended}
+            self.out["closed"][new] = {"row": [new, *row[1:]], "of": ended[:4]}
             self.notes.append(f"{ident}, closed on this computer, is now {new}: another computer used that number first")
 
-    def reorder(self, renamed):
-        for ident, row in list(self.out["rows"].items()) if renamed else ():
+    def renamed(self, ident, row):
+        origin = {new: old for old, new in self.moved.items()}.get(ident, self.first_number.get(ident, ident))
+        ours, shared = self.made_here(origin, row), ident in self.live["rows"]
+        if shared and not ours and set(self.kept) & set(backlog.awaited(row[SUMMARY])):
+            self.notes.append(f"{ident} waits for an item whose number was used twice; check its order, and correct it with `{TOOL} assign {ident} --after <id>`")
+        return {**(self.moved if ours or shared else {}), **(self.moved_done if ours or shared else {}), **{old: new for old, (new, made) in self.kept.items() if made == ours}}
+
+    def reorder(self):
+        for ident, row in list(self.out["rows"].items()) if self.moved or self.moved_done or self.kept else ():
             waits, shared = backlog.awaited(row[SUMMARY]), self.live["rows"].get(ident)
             if waits and (not shared or waits != backlog.awaited(shared[SUMMARY])):
                 remember(self.out["past"], ident, row)
-                summary = backlog.ordered(row[SUMMARY], [renamed.get(i, i) for i in waits])
+                names = self.renamed(ident, row)
+                summary = backlog.ordered(row[SUMMARY], [names.get(i, i) for i in waits])
                 self.out["rows"][ident] = [*row[:SUMMARY], summary, *row[SUMMARY + 1:]]
 
     def open_circles(self):
@@ -351,8 +528,12 @@ class Merge:
 
         return next((i for i, r in self.live["rows"].items() if plan(r) == plan(row) and row[STATUS].startswith("approved")), None)
 
+    def elsewhere(self, ident):
+        made, here = self.local["made"].get(ident), [identity(r) for r in [*self.local["rows"].get(ident, []), self.live["rows"].get(ident)] if r and len(r) == CELLS]
+        return bool(made) and bool(here) and ident not in self.moved and not any(related(made, who) for who in here)
+
     def claims(self):
-        out, ours = self.out, {self.moved.get(i, i): c for i, c in self.local["claims"].items()}
+        out, ours = self.out, {self.moved.get(i, i): c for i, c in self.local["claims"].items() if c == self.claims_base.get(i) or not self.elsewhere(i)}
         for ident in {**self.claims_base, **ours}:
             mine, theirs, before = ours.get(ident), out["claims"].get(ident), self.claims_base.get(ident)
             if mine == theirs or mine == before:
@@ -369,10 +550,18 @@ class Merge:
                 self.claim(ident, mine, theirs)
         for ident in [i for i in out["claims"] if i not in out["rows"]]:
             del out["claims"][ident]
+        for ident, row in out["rows"].items():
+            shared, claim, busy = self.live["rows"].get(ident), out["claims"].get(ident), backlog.TAKEN.fullmatch(row[STATUS])
+            status = row[STATUS]
+            if claim and not busy:
+                status = f"in progress ({claim['task']}, {claim['agent']}, {claim['since']})"
+            elif busy and not claim and not self.first and not (shared and backlog.TAKEN.fullmatch(shared[STATUS])):
+                status = shared[STATUS] if shared else "open"
+            out["rows"][ident] = [*row[:STATUS], status, *row[STATUS + 1:]]
 
     def claim(self, ident, mine, theirs):
         out = self.out
-        others = {i: c for i, c in out["claims"].items() if i != ident and c["files"]}
+        others = {i: c for i, c in out["claims"].items() if i != ident and c["files"] and owner(c) != owner(mine)}
         known = self.files() if others and mine["files"] else []
         hit = next(((overlap(mine["files"], c["files"], known), i, c) for i, c in others.items() if overlap(mine["files"], c["files"], known)), None)
         if not hit:
@@ -446,8 +635,8 @@ def rendered(state, opened, closed):
 
 class Draft(Backlog):
     def __init__(self, root, now, session, texts, memory, here):
-        super().__init__(root, now, session)
-        self.texts, self.draft, self.here, self.moved = texts, memory, here, {}
+        super().__init__(root, now, session, here)
+        self.texts, self.draft, self.moved = texts, memory, {}
 
     def read(self, name):
         return self.texts[name]
@@ -461,8 +650,16 @@ class Draft(Backlog):
     def remember(self, memory):
         self.draft = memory
 
-    def unshared(self, kind, ident, row):
+    def unshared(self, kind, ident, row, end=None):
         return None
+
+
+def handled(kind, ident, taken, live):
+    shared, ended = live["closed"].get(ident) or {"row": None, "of": None}, taken["ended"].get(ident)
+    closed = any(r != shared["row"] or r == taken["lines"].get(ident) for r in taken["done"].get(ident, [])) or bool(ended and shared["of"] and same_item(ended, shared["of"]))
+    if kind != "made":
+        return closed
+    return closed or any(related(taken["made"][ident], identity(r)) for r in taken["rows"].get(ident, []) if len(r) == CELLS)
 
 
 class Share:
@@ -478,8 +675,12 @@ class Share:
         self.until = 0
         self.moved, self.told = {}, []
 
-    def bases(self):
+    def bases(self, live, anew, memory):
         rows = read_json(self.rows_file, {})
+        if anew:
+            return None, {}
+        if rows and rows.get("born", "") != live["born"]:
+            return None, {i: shared_claim(c, self.here) for i, c in memory["claims"].items() if c.get("computer") not in (None, "", self.here)}
         return rows or None, read_json(self.claims_file, {})
 
     def committed(self):
@@ -489,14 +690,14 @@ class Share:
         return max(1, min(self.patience, self.until - time.time()))
 
     def merged(self, live, anew):
-        log = Backlog(self.root, self.now, self.session)
+        log = Backlog(self.root, self.now, self.session, self.here)
         with locked(log.state) as held:
             if not held:
                 raise ValueError("the backlog is busy, try again")
-            local = local_state(self.root, log, self.here)
             opened, closed, memory = log.read(OPEN), log.read(DONE), log.memory()
-        base, claims = (None, {}) if anew else self.bases()
-        return Merge(base, claims, local, live, self.committed(), log.project_files), opened, closed, memory
+            base, claims = self.bases(live, anew, memory)
+            local = local_state(self.root, log, self.here, claims)
+        return Merge(base, claims, local, live, self.committed(), log.project_files, None, Branch(self.root)), opened, closed, memory
 
     def memory_with(self, memory, state):
         old = memory["claims"]
@@ -506,15 +707,15 @@ class Share:
         return {**memory, "claims": {**waiting, **claims}, "last": max(memory["last"], state["last"])}
 
     def settle(self, live, taken=None, anew=False):
-        log = Backlog(self.root, self.now, self.session)
+        log = Backlog(self.root, self.now, self.session, self.here)
         with locked(log.state) as held:
             if not held:
                 raise ValueError("the backlog is busy, try again")
-            base, claims = (None, {}) if anew else self.bases()
+            base, claims = self.bases(live, anew, log.memory())
             if taken:
                 base, claims = {"rows": {i: found[0] for i, found in taken["rows"].items()}, "closed": live["closed"]}, taken["claims"]
-            local = local_state(self.root, log, self.here)
-            done = Merge(base, claims, local, live, self.committed(), log.project_files, taken)
+            local = local_state(self.root, log, self.here, claims)
+            done = Merge(base, claims, local, live, self.committed(), log.project_files, taken, Branch(self.root))
             opened, closed = log.read(OPEN), log.read(DONE)
             for name, old, new in zip((OPEN, DONE), (opened, closed), rendered(done.out, opened, closed)):
                 if new != old:
@@ -523,19 +724,23 @@ class Share:
             fresh = self.memory_with(memory, done.out)
             if fresh != memory:
                 log.remember(fresh)
-            for kind, moved in (("made", done.moved), ("ended", done.moved_done)):
-                local[kind] = {moved.get(i, i): v for i, v in local[kind].items() if not taken or i not in taken[kind]}
-            write(fresh_file(self.root), json.dumps({k: local[k] for k in ("made", "ended")}, ensure_ascii=False))
-            write(self.rows_file, json.dumps({"rows": live["rows"], "closed": live["closed"]}, ensure_ascii=False))
+            for kind, moved in (("made", done.moved), ("ended", done.moved_done), ("lines", done.moved_done)):
+                local[kind] = {moved.get(i, i): v for i, v in local[kind].items() if not taken or i not in taken[kind] or not handled(kind, i, taken, live)}
+            write(fresh_file(self.root), json.dumps({k: local[k] for k in ("made", "ended", "lines")}, ensure_ascii=False))
+            write(self.rows_file, json.dumps({**{k: live[k] for k in ("rows", "closed", "born", "past")}, "branch": done.branch.name()}, ensure_ascii=False))
             write(self.claims_file, json.dumps(live["claims"], ensure_ascii=False))
             self.moved = {**done.moved, **done.moved_done, **self.moved}
             keep_moved(self.root, self.moved)
         return done.notes
 
     def contact(self, reason=""):
-        old = read_json(self.contact_file, {})
+        old = self.last_contact()
         now = time.time()
         write(self.contact_file, json.dumps({"tried": now, "good": old.get("good", 0) if reason else now, "reason": reason}))
+
+    def last_contact(self):
+        last = read_json(self.contact_file, {})
+        return last if isinstance(last.get("tried", 0), (int, float)) and isinstance(last.get("reason", ""), str) else {}
 
     def read(self, repair):
         try:
@@ -546,7 +751,12 @@ class Share:
             stamp, live = error.stamp, empty()
         anew = not live["rows"] and not live["closed"]
         if anew:
-            live["past"] = {**history(self.root), **live["past"]}
+            known = read_json(self.rows_file, {}).get("past", {})
+            for ident, marks in (known if sound({"past": known}) else {}).items():
+                live["past"][ident] = list(dict.fromkeys([*live["past"].get(ident, []), *marks]))
+            for ident, marks in history(self.root).items():
+                live["past"][ident] = list(dict.fromkeys([*live["past"].get(ident, []), *marks]))
+            live["born"] = live["born"] or os.urandom(4).hex()
         return stamp, live, anew
 
     def transact(self, work=None, repair=False):
@@ -555,6 +765,8 @@ class Share:
             if not held:
                 raise ValueError("another agent on this computer uses the live backlog now; run this again")
             for turn in range(TRIES):
+                if turn and time.time() > self.until:
+                    raise Unreachable("other computers changed the backlog all the time")
                 stamp, live, anew = self.read(repair)
                 merge, opened, closed, memory = self.merged(live, anew)
                 state, answer, refusal = merge.out, None, None
@@ -581,6 +793,7 @@ class Share:
                     raise
                 self.moved = {**merge.moved, **merge.moved_done}
                 notes = merge.notes + self.settle(state, merge.local)
+                keep_moved(self.root, {old: new for old, (new, _) in merge.kept.items()})
                 self.contact()
                 if refusal:
                     raise type(refusal)("\n".join(dict.fromkeys([str(refusal), *notes])))
@@ -595,26 +808,46 @@ class Share:
             if ident not in rows and ident in done:
                 closed[ident] = {"row": done[ident], "of": identity(row)}
         memory = draft.memory()
-        return {"rows": rows, "closed": closed, "claims": {i: shared_claim(c, self.here) for i, c in memory["claims"].items()}, "last": memory["last"], "past": state["past"]}
+        return {"rows": rows, "closed": closed, "claims": {i: shared_claim(c, self.here) for i, c in memory["claims"].items() if i in rows}, "last": memory["last"], "past": state["past"], "born": state["born"]}
 
-    def refresh(self, age=0):
+    def recent(self):
+        notes = [n for n in read_json(self.dir / "notes.json", []) if isinstance(n, dict) and isinstance(n.get("text"), str) and isinstance(n.get("when"), (int, float)) and isinstance(n.get("told"), list)]
+        return [n for n in notes if time.time() - n["when"] < NOTE_AGE]
+
+    def noted(self, notes, told):
+        path, now, kept = self.dir / "notes.json", time.time(), self.recent()
+        if notes:
+            write(path, json.dumps([*kept, *({"text": n, "when": now, "told": [self.session] if told else []} for n in notes)][-NOTES:], ensure_ascii=False))
+        return notes
+
+    def untold(self):
+        notes = self.recent()
+        fresh = [n for n in notes if self.session not in n["told"]]
+        for note in fresh:
+            note["told"].append(self.session)
+        if fresh:
+            write(self.dir / "notes.json", json.dumps(notes, ensure_ascii=False))
+        return [n["text"] for n in fresh]
+
+    def refresh(self, age=0, told=True):
         if not self.where:
             return []
-        last = read_json(self.contact_file, {})
+        last = self.last_contact()
         wait = max(age, RETRY_AFTER if last.get("reason") and age else 0)
         if wait and time.time() - last.get("tried", 0) < wait:
             return []
         try:
-            return self.transact()[1]
+            return self.noted(self.transact()[1], told)
         except Unreachable as error:
             self.contact(str(error))
-            return self.told
-        except ValueError:
-            write(self.contact_file, json.dumps({**last, "tried": time.time()}))
+            return self.noted(self.told, told)
+        except (ValueError, OSError):
+            with contextlib.suppress(OSError):
+                write(self.contact_file, json.dumps({**last, "tried": time.time()}))
             return []
 
     def problem(self):
-        return read_json(self.contact_file, {}).get("reason", "") if self.where else ""
+        return self.last_contact().get("reason", "") if self.where else ""
 
 
 @contextlib.contextmanager
@@ -681,13 +914,15 @@ def run(a, root, now, session, work):
     if not share.where:
         return None
     if a.command in READS:
-        for note in share.refresh():
+        for note in [*share.untold(), *share.refresh()]:
             print(note)
         if share.problem():
             print(warning(share.where, share.problem()))
         return None
+    missed = share.untold()
     try:
         answer, notes = share.transact(work)
+        share.noted(notes, True)
     except Unreachable as error:
         share.contact(str(error))
         if a.command in RISKY and not a.offline:
@@ -696,22 +931,24 @@ def run(a, root, now, session, work):
             raise ValueError(f"nothing claimed: this computer cannot reach {share.where} ({error}), so another computer may already have this work. "
                              "Run it again with network access. When that is impossible, add --offline: the claim then holds only on this computer "
                              "until the next contact, and a claim that another computer made first wins") from None
-        print("\n".join([warning(share.where, error), *share.told]))
+        print("\n".join([warning(share.where, error), *missed, *share.told]))
         return None
     finally:
         vars(a).update(vars(backlog.renumbered(a, share.moved)))
-    return "\n".join([answer, *notes])
+    return "\n".join([answer, *missed, *notes])
 
 
 def show(root, repair=False):
-    share = Share(root)
+    share = Share(root, session=os.environ.get("CLAUDE_CODE_SESSION_ID"))
     if not share.where:
         return "Live sharing is off: " + ("this project has no Git remote" if config(root).get("share_live", True) is True else "see share_live in Brain/project.json"), False
     try:
-        _, notes = share.transact(repair=repair)
+        notes = [*share.untold(), *share.noted(share.transact(repair=repair)[1], True)]
     except Unreachable as error:
         share.contact(str(error))
         return "\n".join([warning(share.where, error), *share.told]), True
+    except (OSError, ValueError) as error:
+        return f"nothing finished, repeat the command: {error}", True
     claims = Backlog(root).memory()["claims"].values()
     away = sum(c.get("computer") != share.here for c in claims)
     return "\n".join([f"Live sharing works through {share.where}: {len(claims)} claim(s), {away} from other computers.", *notes]), False

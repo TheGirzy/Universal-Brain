@@ -1,15 +1,18 @@
 import argparse
+import contextlib
 import hashlib
 import json
 import os
+import posixpath
 import re
 import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from common import ROOT, TOOL, config, git, locked, read_json, state_dir, utf8, write
+from common import ROOT, TOOL, config, git, locked, paths_of, read_json, state_dir, utf8, write
 from env_log import LOOKED_UP
+from skills import for_item
 from recall import words
 
 OPEN = "Brain/BACKLOG.md"
@@ -32,6 +35,7 @@ DONE_WHEN = re.compile(r" \*\*Done when:\*\* (.*?)(?= \*\*(?:After:|Stopped \d)|
 MARKS = re.compile(r"\*\*((?:After|Done when|Checked):)\*\*|\*\*(?=Stopped \d)")
 LOOK_UP = "Look up current best practices for the models and clients that work here"
 ANYONE = "anyone"
+NEW = "new"
 PAUSE = 5
 ALIKE = 0.5
 CELLS = 9
@@ -163,15 +167,29 @@ def problems(open_text, done_text, before_open="", before_done=""):
 
 
 def tidy(path, root):
-    path = str(path).replace("\\", "/").strip()
-    base = Path(root).as_posix().rstrip("/")
+    path, base = str(path).replace("\\", "/").strip(), Path(root).as_posix().rstrip("/")
     if os.path.isabs(path) and not path.casefold().startswith(base.casefold() + "/"):
         path, base = (os.path.realpath(p).replace("\\", "/").rstrip("/") for p in (path, base))
     if path.casefold().startswith(base.casefold() + "/"):
         path = path[len(base) + 1:]
-    while path.startswith("./"):
-        path = path[2:]
-    return path.rstrip("/") or "**"
+    path = posixpath.normpath(path or ".")
+    return "**" if path == "." or path.casefold() == base.casefold() else path
+
+
+def home(path, root):
+    root = Path(root).resolve()
+    for folder in Path(path).parents if os.path.isabs(path) else ():
+        with contextlib.suppress(OSError):
+            if folder.resolve() == root:
+                return root
+            if (folder / ".git").is_file():
+                place = Path(folder, (folder / ".git").read_text(encoding="utf-8").partition("gitdir:")[2].strip()).resolve()
+                return folder if place.parent == root / ".git/worktrees" else root
+    return root
+
+
+def owner(claim):
+    return claim.get("computer"), claim["task"]
 
 
 def covers(pattern, path):
@@ -179,6 +197,10 @@ def covers(pattern, path):
     signs = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
     regex = "".join(signs.get(p, re.escape(p)) for p in parts)
     return re.fullmatch(regex + "(?:/.*)?", path, re.I) is not None
+
+
+def not_ours(root, path):
+    return any(covers(pattern, path) for pattern in paths_of(root, "not_ours"))
 
 
 def overlap(ours, theirs, files):
@@ -197,18 +219,28 @@ class Busy(ValueError):
 
 
 class Backlog:
-    def __init__(self, root=ROOT, now=None, session=None):
+    def __init__(self, root=ROOT, now=None, session=None, here=""):
         self.root, self.now, self.session = Path(root), now or datetime.now(), session
         self.state = state_dir(root)
         self.file = self.state / "claims.json"
-        self.here = ""
+        self.here = here
 
     def read(self, name):
         return (self.root / name).read_bytes().decode("utf-8")
 
+    def known(self):
+        try:
+            return read_json(self.file, {})
+        except ValueError:
+            if not (self.state / "share/claims.json").is_file():
+                raise
+            return {}
+
+    def knows_claims(self):
+        return "claims" in self.known()
+
     def memory(self):
-        memory = read_json(self.file, {})
-        return {"claims": {}, "closed": {}, "last": 0, **memory}
+        return {"claims": {}, "closed": {}, "last": 0, **self.known()}
 
     def put(self, name, text):
         write(self.root / name, text)
@@ -216,12 +248,13 @@ class Backlog:
     def remember(self, memory):
         write(self.file, json.dumps(memory, indent=1, ensure_ascii=False))
 
-    def unshared(self, kind, ident, row):
-        path = fresh_file(self.root)
-        value = {"made": {}, "ended": {}, **read_json(path, {})}
-        value["made"].pop(ident, None)
-        value[kind][ident] = identity(row)
-        write(path, json.dumps(value, ensure_ascii=False))
+    def unshared(self, kind, ident, row, end=None):
+        value = {"made": {}, "ended": {}, "lines": {}, **read_json(fresh_file(self.root), {})}
+        new = value["made"].pop(ident, None) and kind == "ended"
+        value[kind][ident] = identity(row) + ([NEW] if new else [])
+        if end:
+            value["lines"][ident] = end
+        write(fresh_file(self.root), json.dumps(value, ensure_ascii=False))
 
     def find(self, ident):
         for text in ROW.findall(self.read(OPEN)):
@@ -240,16 +273,23 @@ class Backlog:
         listed = git(self.root, "ls-files", "-co", "--exclude-standard", "-z")
         return [f for f in listed.split("\0") if f]
 
-    def clash(self, ident, files, memory):
+    def clash(self, ident, claim, files, memory):
         if not files:
             return None
-        others = {i: c for i, c in memory["claims"].items() if i != ident and c["files"]}
+        others = {i: c for i, c in memory["claims"].items() if i != ident and c["files"] and owner(c) != owner(claim)}
         known = self.project_files() if others else []
-        for other, claim in others.items():
-            hit = overlap(files, claim["files"], known)
+        for other, held in others.items():
+            hit = overlap(files, held["files"], known)
             if hit:
-                return f"{hit} is claimed by {claim['agent']}{self.away(claim)} for {other} (since {claim['since']})"
+                return f"{hit} is claimed by {held['agent']}{self.away(held)} for {other} (since {held['since']})"
         return None
+
+    def claimable(self, paths):
+        found = [tidy(p, self.root) for p in paths]
+        outside = [p for p in found if p.startswith("../") or os.path.isabs(p)]
+        if outside:
+            raise ValueError(f"outside the project: {', '.join(outside)}")
+        return list(dict.fromkeys(found))
 
     def who(self, a):
         skills = ", ".join(s.strip() for s in (a.skills or "").split(",") if s.strip())
@@ -382,8 +422,8 @@ class Backlog:
         blockers = [] if holder else self.blockers(row, memory)
         if blockers:
             raise ValueError(f"{a.id} waits for {', '.join(blockers)}, which must be closed first. Take other work. When the order is wrong: `{TOOL} assign {a.id} --after none`")
-        files = [tidy(f, self.root) for f in a.files] if a.files else (claim or {}).get("files", [])
-        clash = self.clash(a.id, files, memory)
+        files = self.claimable(a.files) or (claim or {}).get("files", [])
+        clash = self.clash(a.id, {"computer": self.here, "task": task}, files, memory)
         if clash:
             raise Busy(f"nothing started: {clash}. Choose other files or other work")
         since = claim["since"] if claim else taken[3] if taken else self.now.strftime(STAMP)
@@ -400,8 +440,9 @@ class Backlog:
         conditions = self.conditions(row)
         if conditions:
             out.append(f"Done when: {'; '.join(conditions)}. Close it with --checked '<what you saw for each>'")
-        if skills:
-            out.append("Read first: " + ", ".join(f"Brain/skills/{s}/SKILL.md" for s in skills))
+        chosen = skills or for_item(self.root, f"{bare(row[SUMMARY])} {row[WHERE]}", files)
+        if chosen:
+            out.append(f"Read first: {', '.join(f'Brain/skills/{s}/SKILL.md' for s in chosen)}. Leave the other skills closed until the work turns to them")
         return "\n".join(out)
 
     def away(self, claim):
@@ -421,8 +462,8 @@ class Backlog:
         _, row, claim = self.held(a, memory)
         if not claim:
             raise ValueError(f"{a.id} has no claim on this computer; use start first")
-        added = [tidy(f, self.root) for f in a.paths]
-        clash = self.clash(a.id, added, memory)
+        added = self.claimable(a.paths)
+        clash = self.clash(a.id, claim, added, memory)
         if clash:
             raise Busy(f"nothing claimed: {clash}")
         claim["files"] = list(dict.fromkeys(claim["files"] + added))
@@ -453,7 +494,7 @@ class Backlog:
         if conditions and not (a.checked or "").strip():
             raise ValueError(f"{a.id} is done when: {'; '.join(conditions)}. Look at each one, then add --checked '<what you saw>'. "
                              f"When one does not hold yet, go on, or use `{TOOL} stop {a.id} --agent {clean(a.agent)} --left '...'`")
-        closed = self.read(DONE)
+        closed = re.sub(rf"^\| {a.id} \|[^\r\n]*\r?\n?", "", self.read(DONE), flags=re.M)
         header = HEADER.search(closed)
         if not header:
             raise ValueError(f"{DONE} has no table")
@@ -462,7 +503,7 @@ class Backlog:
         if LOOK_UP in row[SUMMARY] and not summary.casefold().startswith(LOOKED_UP.casefold()):
             summary = f"{LOOKED_UP}: {summary}"
         new = [a.id, row[TYPE], a.result, self.now.strftime(STAMP), summary + (f" **Checked:** {clean(a.checked)}" if a.checked else ""), reason]
-        self.unshared("ended", a.id, row)
+        self.unshared("ended", a.id, row, new)
         self.put(DONE, closed[: header.end()] + newline + line(new) + closed[header.end():])
         self.put(OPEN, re.sub(re.escape(text) + r"\r?\n?", "", self.read(OPEN), count=1))
         memory["claims"].pop(a.id, None)
@@ -486,8 +527,7 @@ class Backlog:
 
     def last_sign(self, claim):
         times = [datetime.strptime(claim["since"], STAMP)]
-        folder = self.root / WORK / claim["task"]
-        if folder.is_dir():
+        for folder in (self.root / place / claim["task"] for place in (WORK, *paths_of(self.root, "work_folders"))):
             times += [datetime.fromtimestamp(p.stat().st_mtime) for p in folder.rglob("*") if p.is_file()]
         return max(times)
 
@@ -516,13 +556,13 @@ class Backlog:
         return "\n".join(out)
 
     def guard_edit(self, path, session):
-        path = tidy(path, self.root)
+        path = tidy(path, home(path, self.root))
         memory = self.memory()
         for ident, claim in memory["claims"].items():
             if claim["session"] == session and session:
                 continue
             if any(covers(p, path) for p in claim["files"]):
-                return (f"{path} is claimed by {claim['agent']} for {ident} (task {claim['task']}, since {claim['since']}). Only that agent changes it, "
+                return (f"{path} is claimed by {claim['agent']}{self.away(claim)} for {ident} (task {claim['task']}, since {claim['since']}). Only that agent changes it, "
                         f"by any route, the shell included. If this is your own claim from an earlier session, continue it with "
                         f"`{TOOL} start {ident} --agent {claim['agent']} --session {session}`. Otherwise do other work or tell the owner.")
         return None
@@ -562,6 +602,13 @@ class Backlog:
         left = {i: v for i, v in memory["closed"].items() if i in still_open}
         if left != memory["closed"]:
             self.remember({**memory, "closed": left})
+
+    def staged_paths(self):
+        paths = [p for p in git(self.root, "diff", "--cached", "--name-only", "--no-renames", "-z").split("\0") if p]
+        if git(self.root, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+            own = set(git(self.root, "diff", "--cached", "--name-only", "--no-renames", "-z", "MERGE_HEAD").split("\0"))
+            paths = [p for p in paths if p in own]
+        return paths
 
     def staged(self):
         if not set(git(self.root, "diff", "--cached", "--name-only").splitlines()) & {OPEN, DONE}:

@@ -1,0 +1,1 @@
+task;;gameplay|game balance|balanc(?:e|ing)|loot|quests?|puzzles?|power-?ups?|(?:new|more) (?:levels?|characters?|weapons?)|interactables?|difficulty|crafting|game mechanics?

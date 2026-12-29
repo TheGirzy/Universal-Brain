@@ -14,7 +14,7 @@ import share
 import skill_guard
 import updater
 from backlog import Backlog, tidy
-from common import ROOT, TOOL, config, locked, state_dir, utf8
+from common import ROOT, TOOL, guards as guards_of, locked, state_dir, utf8
 
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
 SHELLS = ("Bash", "PowerShell")
@@ -56,11 +56,12 @@ def before_tool(payload, root, state):
     tool, session = payload.get("tool_name", ""), payload.get("session_id") or ""
     if tool in QUESTIONS:
         return None
-    guards = config(root).get("guards", {})
-    paths = edited(payload) if tool in EDITS else []
+    guards = guards_of(root)
+    paths = edited(payload) if tool in EDITS else [path for path, _ in comment_guard.engine_scripts(payload)]
     if paths and guards.get("claims", True):
-        share.Share(root, session=session, patience=share.QUICK).refresh(LIVE_EDIT)
-        log = Backlog(root, session=session)
+        live = share.Share(root, session=session, patience=share.QUICK)
+        live.refresh(LIVE_EDIT, told=False)
+        log = Backlog(root, session=session, here=live.here)
         with locked(state) as held:
             if held:
                 for path in paths:
@@ -71,7 +72,7 @@ def before_tool(payload, root, state):
                 if reason:
                     return reason
     if paths and guards.get("comments", False):
-        found = comment_guard.hook_findings(payload)
+        found = comment_guard.hook_findings(payload, root)
         if found:
             return ("Scripts consist solely of code (Brain/RULES.md rule 1). Convey intent through descriptive naming, logical structure and clear control flow. "
                     "Take these out and do the edit again: " + "; ".join(c[:80] for c in found[:5]))
@@ -135,7 +136,8 @@ def handle(payload, client="claude", root=ROOT):
         if again:
             parts.append(hand_over(payload, runs))
     elif event == "UserPromptSubmit":
-        parts += share.Share(root, session=session, patience=share.QUICK).refresh(LIVE_PROMPT)
+        live = share.Share(root, session=session, patience=share.QUICK)
+        parts += [*live.untold(), *live.refresh(LIVE_PROMPT)]
         parts.append(updater.notice(root))
         parts.append(sessions.model_switch(root, payload, client))
         parts.append(brain_sync.news(root, state / "sync", session) if session else None)

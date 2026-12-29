@@ -37,7 +37,7 @@ When unsure, take the larger one.
 
 - Know what is already broken before you start, and report it separately.
 - For a bug or testable behaviour: see the check fail for the right reason, then make it pass. For work that is seen, heard or read: look at the real result in its real place, at the size and distance at which people meet it.
-- Read the skills for this kind of work. If none fits and this work will come back, note that for [grow-the-brain](../grow-the-brain/SKILL.md).
+- Read the skills that `start` named, each when its part of the work begins. If none fits and this work will come back, note that for [grow-the-brain](../grow-the-brain/SKILL.md).
 - Stay in scope. What you find beside it goes on the backlog.
 
 ## Helpers

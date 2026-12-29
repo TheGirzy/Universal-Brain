@@ -1,3 +1,4 @@
+import os
 import re
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import project_guard
 import share
 import skills
 from backlog import DONE, OPEN, Backlog, problems
-from common import config, git, read_json, state_dir
+from common import TOOL, config, guards as guards_of, git, read_json, state_dir
 
 LINK = re.compile(r"\]\((?!https?:|#|mailto:)([^)\s]+)\)")
 PROHIBITION = re.compile(r"(?:^|[.:;,|>(*]\s*|^\s*(?:-|\d+\.)\s+|\b(?:and|or|but|so)\s+)\**(?:never|do not|don't|avoid)\b|\b(?:must|may|should) (?:not|never)\b", re.I)
@@ -46,10 +47,12 @@ def wording(root):
 def weight(root):
     names = ("AGENTS.md", "CLAUDE.md", "Brain/RULES.md", "Brain/PROJECT.md")
     sizes = {n: len((root / n).read_text(encoding="utf-8", errors="replace")) for n in names if (root / n).is_file()}
-    total = sum(sizes.values())
+    total, general = sum(sizes.values()), read_json(root / "Brain/.installed.json", {}).get("files", {})
+    own = [p.parent for p in sorted((root / "Brain/skills").glob("*/SKILL.md")) if p.relative_to(root).as_posix() not in general]
+    found = [f"Skill {p.name} is of this project and has no trigger.txt, so nothing chooses it or asks for it: add its words (Brain/CHANGING-THE-BRAIN.md, step 4)" for p in own if not (p / "trigger.txt").is_file()]
     if total <= LOADED:
-        return []
-    return [f"Every session loads {total:,} characters of rules, about {total // 4:,} tokens ({', '.join(f'{n} {s:,}' for n, s in sizes.items())}). "
+        return found
+    return [*found, f"Every session loads {total:,} characters of rules, about {total // 4:,} tokens ({', '.join(f'{n} {s:,}' for n, s in sizes.items())}). "
             "Keep there only what every task needs and an agent cannot find by itself; move the rest to a skill or a document"]
 
 
@@ -80,11 +83,14 @@ def pre_commit(root):
     staged = [f for f in git(root, "diff", "--cached", "--name-only", "-z").split("\0") if f]
     if any(f.startswith(("Brain/skills/", "Brain/roles/")) for f in staged):
         found += skills.problems(root)
-    guards = config(root).get("guards", {})
-    if guards.get("claims", True) and not git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
-        log = Backlog(root)
-        log.here = share.computer(root) if share.remote(root) else ""
-        found += log.mixed(staged)
+    guards = guards_of(root)
+    if guards.get("claims", True):
+        live = share.Share(root, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), patience=share.QUICK)
+        live.refresh(told=False)
+        log = Backlog(root, session=live.session, here=live.here)
+        found += log.mixed(log.staged_paths())
+        if mine := log.mine():
+            print(f"backlog: still in progress in your name: {', '.join(mine)}. Does this commit finish it? Then use `{TOOL} done`.")
     if guards.get("comments", False):
         found += [f"{path}: added comment: {c[:100]}" for path, c in comment_guard.staged_findings(root)]
     if guards.get("duplicates", False) and dup_guard.main([], root):

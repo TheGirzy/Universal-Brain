@@ -1,4 +1,5 @@
 import contextlib
+import functools
 import json
 import os
 import re
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = "python Brain/tools/brain.py"
+POINTER = re.compile(r"version https://git-lfs\.github\.com/spec/v1\r?\n(?:ext-.*\n)*oid sha256:([0-9a-f]{64})\r?\nsize \d+\s*")
 LOCK_WAIT = 5
 LOCK_STALE = 30
 WAITS = (0.05, 0.1, 0.3, 0.6, 1)
@@ -26,6 +28,40 @@ def git(root, *args):
     except OSError:
         return ""
     return result.stdout if result.returncode == 0 else ""
+
+
+def is_pointer(text):
+    return bool(text and POINTER.fullmatch(text))
+
+
+@functools.lru_cache(maxsize=None)
+def large_files(root):
+    shared = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    return shared / (git(root, "config", "--get", "lfs.storage").strip() or "lfs") / "objects"
+
+
+def guards(root):
+    found = config(root).get("guards", {})
+    return found if isinstance(found, dict) else {}
+
+
+def resolved(root, text):
+    found = POINTER.fullmatch(text)
+    if not found:
+        return text
+    name = found[1]
+    try:
+        return (large_files(Path(root)) / name[:2] / name[2:4] / name).read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")
+    except OSError:
+        return text
+
+
+def content(root, revision, path):
+    text = resolved(root, git(root, "show", f"{revision}:{path}"))
+    if is_pointer(text):
+        with contextlib.suppress(OSError):
+            return (Path(root) / path).read_text(encoding="utf-8", errors="replace")
+    return text
 
 
 def main_root(root):
@@ -47,6 +83,11 @@ def config(root=ROOT):
     except (OSError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}
+
+
+def paths_of(root, name):
+    found = config(root).get(name, [])
+    return [entry for entry in found if isinstance(entry, str) and entry.strip()] if isinstance(found, list) else []
 
 
 def read_json(path, default):

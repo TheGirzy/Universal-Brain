@@ -1,2 +1,3 @@
 file;est;(?i)(^|/)(tests?|__tests__|spec)/.*\.\w+$|[._]?(test|spec|tests)\.(cs|[jt]sx?|py|go|rs|java|kt|rb|php|dart|swift)$|(^|/)test_\w+\.py$
 file;pec;(?i)[._]spec\.([jt]sx?|rb)$
+task;;(?:unit|automatic|automated|integration|regression|flaky|slow|failing|e2e|smoke|play ?mode|edit ?mode) tests?|tests? (?:coverage|suite|runner|class|cases?|fails?)|(?:write|add|missing) (?:\w+ )?tests(?! results)|(?:with|and) tests

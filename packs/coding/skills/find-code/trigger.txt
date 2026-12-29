@@ -1,0 +1,1 @@
+task;;renam\w+|where (?:is|are) .* used|find (?:the )?(?:code|users|callers)|(?:delete|remove|move) (?:the |an? )?(?:\w+ )?(?:class|function|module|file)|dead code|unfamiliar

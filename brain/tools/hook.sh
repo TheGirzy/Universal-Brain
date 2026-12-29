@@ -7,6 +7,19 @@ case "$input" in
     case "$input" in
       *'"tool_name":"Bash"'*|*'"tool_name":"PowerShell"'*|*'"tool_name":"mcp__'*)
         hit=""
+        case "$input" in
+          *'"tool_name":"mcp__'*)
+            call="${input#*\"tool_name\":\"mcp__}"
+            case "$call" in
+              *'"tool_input"'*) ;;
+              *) call="$input" ;;
+            esac
+            case "$call" in
+              *[Ss]cript*|*[Ss]hader*|*[Dd]elete*|*[Rr]emove*|*[Mm]ove*|*[Rr]ename*) hit=1 ;;
+              *'"path"'*|*'"file_path"'*|*'"uri"'*|*'"file"'*|*'"filename"'*)
+                case "$call" in *'"content'*|*'"code"'*|*'"text"'*|*'"new'*|*'"replacement"'*|*'"source"'*|*'"edits"'*) hit=1 ;; esac ;;
+            esac ;;
+        esac
         for file in "$dir"/../skills/*/trigger.txt; do
           [ -f "$file" ] || continue
           while IFS=';' read -r kind word rest || [ -n "$kind" ]; do

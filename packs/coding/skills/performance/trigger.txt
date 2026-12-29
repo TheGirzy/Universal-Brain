@@ -1,0 +1,1 @@
+task;;performance|slow(?:er|ness)?|fps|frame ?rates?|stutter\w*|lag(?:s|gy)?|optimi[sz]\w+|memory leaks?|speed up|takes? (?:\w+ ){1,2}(?:seconds|minutes) to|start-?up time|profil(?:er|ing)|garbage collect\w+|load(?:ing)? times?

@@ -1,0 +1,1 @@
+task;;refactor\w*|architectur\w*|modul(?:e|es|ar)|dependenc(?:y|ies)|decoupl\w*|restructur\w*|split (?:up )?(?:the |an? )?\w* ?(?:class|file|module|service)|(?:new|own) (?:service|class|module)|singletons?|interfaces? (?:for|from|between)|extract (?:an? )?\w+

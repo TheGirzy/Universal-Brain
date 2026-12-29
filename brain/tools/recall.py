@@ -5,7 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from common import ROOT, git
+from common import ROOT, git, paths_of
 
 PLACES = ("Brain/decisions", "Brain/LESSONS.md", "Brain/BACKLOG-DONE.md", "Brain/BACKLOG.md", "Brain/work")
 WEIGHT = {"Brain/decisions": 1.5, "Brain/LESSONS.md": 1.5}
@@ -14,13 +14,19 @@ WIDTH = 170
 SMALL = {"the", "and", "for", "with", "from", "that", "this", "what", "how", "why", "was", "are", "did", "een", "het", "van", "voor", "met", "hoe", "wat"}
 
 
+def inside(place):
+    return not (Path(place).is_absolute() or re.match(r"[/\\]|\w:", place) or ".." in Path(place).parts)
+
+
 def words(text):
     return [re.sub(r"(?:ing|ed|es|s|en)$", "", w) if len(w) > 5 else w for w in re.findall(r"\w{2,}", text.casefold()) if w not in SMALL]
 
 
 def entries(root):
-    for place in PLACES:
+    for place in dict.fromkeys([*PLACES, *paths_of(root, "recall"), *paths_of(root, "work_folders")]):
         path = root / place
+        if not inside(place):
+            continue
         for file in sorted(path.rglob("*.md")) if path.is_dir() else [path] if path.is_file() else []:
             name, head = file.relative_to(root).as_posix(), ""
             block, start = [], 0

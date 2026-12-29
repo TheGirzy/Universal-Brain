@@ -30,6 +30,7 @@ When both columns fit, the right one wins. PROJECT.md stays as the owner wrote i
 ## Keep the Brain small and current
 
 - What every session loads (entry files, RULES.md, PROJECT.md, descriptions of skills and roles, tools of connectors). For each part: does every task need it, and would an agent make a mistake without it?
+- Skills of plugins and connectors: a client lists the skill descriptions of everything that is switched on, in each session and each helper, and shortens them when the list grows too long. Compare that list with what the project uses, and name to the owner the plugins and connectors to switch off for this project. That is their decision.
 - `python Brain/tools/brain.py due` and `doctor`: do the retests that are due. `doctor` tells when the rules that every session loads grow too long.
 - [LESSONS.md](LESSONS.md): move what came back to a skill, rule or guard; remove what is no longer true.
 - `python Brain/tools/brain.py skill-report`: a skill where agents are often stopped needs a clearer description. A skill that nobody used in months can go.

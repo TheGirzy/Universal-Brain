@@ -1,0 +1,1 @@
+task;;fbx|gltf|glb|\.?obj files?|rig(?:s|ged|ging)?|uvs?|textur\w+|(?:pbr|glass|metal|model|unity|shader) materials?|mesh(?:es)?(?! network)|import(?:s|ed)? (?:an? |the )?(?:3d|character|weapon|prop) models?|3d models?|animat(?:e|es|ed|ion|ions|ing) (?:an? |the )?\w* ?(?:character|model|creature|door|weapon|walk\w*)|walk cycles?

@@ -59,6 +59,8 @@ The Brain updates itself from its source, and joins changes on different lines. 
 2. For each: keep what the project decided, and take over what is new or repaired. When they contradict each other, the project wins; name the difference to the owner.
 3. `python Brain/tools/brain.py update --resolved`, then `sync`, `doctor`, and commit.
 
+Tools of the Brain only work together as one version. When a tool that this project changed clashes with the new one, the whole update is taken back. Then `update --take` brings the new tools and keeps those of the project in `Brain/work/brain-update-<version>/`. Compare them: most differences are in the new version already or fit in a setting ([SETTINGS.md](../../SETTINGS.md)). Put back what is left, run the project's tests for it, and tell the owner what could go into the Universal Brain, so that the next update is smooth.
+
 ## A new agent or model joins
 
 It reads the entry file and runs `hello`; the Brain then plans a fit check by itself ([WORKAROUNDS.md](../../WORKAROUNDS.md)). Add the agent to the table in PROJECT.md when the owner wants to give it its own kind of work.

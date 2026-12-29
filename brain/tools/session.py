@@ -72,7 +72,7 @@ def welcome(root, agent, session, client, versions, fresh=True):
     state = state_dir(root)
     out = []
     live = share.Share(root, session=session, patience=share.QUICK)
-    news = live.refresh()
+    news = [*live.untold(), *live.refresh()]
     with locked(state) as held:
         if not held:
             return "The Brain is busy; run the command again."

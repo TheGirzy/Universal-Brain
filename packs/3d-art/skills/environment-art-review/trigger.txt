@@ -1,0 +1,1 @@
+task;;light(?:ing|maps?)|fog|lamps?|set dressing|environment art|scene looks?|(?:room|level|cave|street|forest|lobby)s? (?:looks?|feels?)

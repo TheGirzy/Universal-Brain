@@ -4,15 +4,32 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+from types import SimpleNamespace
+
+from backlog import covers, not_ours
+from common import config, resolved
 
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWED = "Brain/duplicates-allowed.txt"
-BLOCK_LINES = 10
-BLOCK_CHARS = 200
+USUAL = {"lines": 10, "characters": 200, "only": [], "skip": []}
 CODE = re.compile(r".*\.(?:cs|js|jsx|ts|tsx|mjs|py|java|kt|swift|go|rs|c|h|cpp|hpp|php|rb|dart|gd|vue|svelte|css|scss|shader|hlsl|glsl)$")
 NOT_OURS = re.compile(r"(?:^|/)(?:Brain|node_modules|vendor|third_party|dist|build|Plugins|Samples|\.venv|migrations|generated|archive)/|\.min\.|\.generated\.")
 PART = re.compile(r".*\.(?:fbx|obj|glb|gltf|blend|bbmodel|png|jpg|webp|tga|psd|svg|wav|ogg|mp3|mat|prefab|asset|anim|controller)$")
 SKIPPED_LINE = re.compile(r"(?:using|import|from|namespace|#include|#pragma)\b|\[\w+(?:\(.*\))?\]$")
+
+
+def sound(facts):
+    return isinstance(facts, dict) and set(facts) <= set(USUAL) and all(
+        type(value) is int and value > 0 if isinstance(USUAL[name], int) else isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value) for name, value in facts.items())
+
+
+def limits_of(root):
+    facts = config(root).get("duplicates", {})
+    return SimpleNamespace(**{**USUAL, **(facts if sound(facts) else {})})
+
+
+def judged(path, limits, root):
+    return (not limits.only or any(covers(p, path) for p in limits.only)) and not any(covers(p, path) for p in limits.skip) and not not_ours(root, path)
 
 
 def is_code(path):
@@ -34,12 +51,12 @@ def code_lines(text):
     return lines
 
 
-def blocks(text):
+def blocks(text, limits):
     lines = code_lines(text)
-    for start in range(len(lines) - BLOCK_LINES + 1):
-        window = lines[start:start + BLOCK_LINES]
+    for start in range(len(lines) - limits.lines + 1):
+        window = lines[start:start + limits.lines]
         key = "\n".join(line for _, line in window)
-        if len(key) >= BLOCK_CHARS:
+        if len(key) >= limits.characters:
             yield key, window[0][0], window[-1][0]
 
 
@@ -60,13 +77,13 @@ def read_allowed(text):
     return pairs, faults
 
 
-def copied_code(before, after, changed, allowed):
+def copied_code(before, after, changed, allowed, limits):
     old_places, places = defaultdict(set), defaultdict(dict)
     for path, text in before.items():
-        for key, _, _ in blocks(text):
+        for key, _, _ in blocks(text, limits):
             old_places[key].add(path)
     for path, text in after.items():
-        for key, first, last in blocks(text):
+        for key, first, last in blocks(text, limits):
             places[key].setdefault(path, (first, last))
     gone = {line for path in before.keys() - after.keys() for _, line in code_lines(before[path])}
     seen, problems = set(), []
@@ -74,7 +91,7 @@ def copied_code(before, after, changed, allowed):
         known = {line for _, line in code_lines(before[path])} if path in before else gone
         new_lines = {number for number, line in code_lines(after.get(path, "")) if line not in known}
         runs = defaultdict(list)
-        for key, first, last in blocks(after.get(path, "")):
+        for key, first, last in blocks(after.get(path, ""), limits):
             others = [other for other in places[key] if other != path and pair(path, other) not in allowed]
             if not others or len(places[key]) <= len(old_places[key]):
                 continue
@@ -88,7 +105,7 @@ def copied_code(before, after, changed, allowed):
         for other, found in runs.items():
             for first, last, other_first, other_last in found:
                 copied = sum(first <= number <= last for number in new_lines)
-                if copied >= BLOCK_LINES and (other, path, other_first) not in seen:
+                if copied >= limits.lines and (other, path, other_first) not in seen:
                     seen.add((path, other, first))
                     problems.append(f"{path}:{first}-{last} is the same code as {other}:{other_first}-{other_last}")
     return problems
@@ -134,7 +151,7 @@ def contents(blobs, root=ROOT):
     for blob in wanted:
         end = raw.index(b"\n", at)
         size = int(raw[at:end].split()[2])
-        texts[blob] = raw[end + 1:end + 1 + size].decode("utf-8", "replace")
+        texts[blob] = resolved(root, raw[end + 1:end + 1 + size].decode("utf-8", "replace"))
         at = end + size + 2
     return texts
 
@@ -142,6 +159,9 @@ def contents(blobs, root=ROOT):
 def problems_between(before, after, root=ROOT):
     changed = sorted(path for path, blob in after.items() if before.get(path) != blob)
     allowed, faults = read_allowed(contents([after[ALLOWED]], root)[after[ALLOWED]].lstrip("\ufeff")) if ALLOWED in after else (set(), [])
+    limits = limits_of(root)
+    before, after = ({path: blob for path, blob in tree.items() if judged(path, limits, root)} for tree in (before, after))
+    changed = [path for path in changed if path in after]
     old_parts = {path: blob for path, blob in before.items() if is_part(path)}
     new_parts = {path: blob for path, blob in after.items() if is_part(path)}
     problems = faults + copied_parts(old_parts, new_parts, [path for path in changed if is_part(path)], allowed)
@@ -151,7 +171,7 @@ def problems_between(before, after, root=ROOT):
         new_code = {path: blob for path, blob in after.items() if is_code(path)}
         texts = contents([*old_code.values(), *new_code.values()], root)
         problems += copied_code({path: texts[blob] for path, blob in old_code.items()},
-                                {path: texts[blob] for path, blob in new_code.items()}, changed_code, allowed)
+                                {path: texts[blob] for path, blob in new_code.items()}, changed_code, allowed, limits)
     return problems
 
 

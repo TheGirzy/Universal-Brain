@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 
-from common import ROOT, TOOL, config, git, state_dir, write
+from common import ROOT, TOOL, git, paths_of, state_dir, write
 
 VERSION = 2
 MAX_BYTES = 1_000_000
@@ -195,7 +195,7 @@ def listed(root):
         for folder, below, files in os.walk(root):
             below[:] = [b for b in below if b not in SKIP and not b.startswith(".")]
             found += [(Path(folder) / f).relative_to(root).as_posix() for f in files]
-    extra = set(config(root).get("map_skip", []))
+    extra = set(paths_of(root, "map_skip"))
     return [f for f in found if not (SKIP | extra).intersection(f.split("/")[:-1]) and not any(f.startswith(e.rstrip("/") + "/") for e in extra)]
 
 

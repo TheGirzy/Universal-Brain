@@ -1,0 +1,1 @@
+task;;(?:looks?|feels?) (?:too |less |more )?(?:\w+ )?(?:generic|flat|empty|fake|cheap|off|boring|cluttered)|(?:less|too) generic|critique|redesign|visual review
