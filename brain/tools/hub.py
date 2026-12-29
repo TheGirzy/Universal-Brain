@@ -16,6 +16,7 @@ import webbrowser
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 import autonomy
 import code_map
@@ -33,7 +34,7 @@ OPEN_FOR = 150
 IDLE = 6 * 3600
 LIVE = 60
 SNAPSHOT = 600
-START_WAIT = 12
+START_WAIT = 20
 CONTACT = 65
 
 
@@ -241,6 +242,10 @@ def update_now(root):
 class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     daemon_threads = True
+
+    def server_bind(self):
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def __init__(self, root, port):
         super().__init__(("127.0.0.1", port), Answer)

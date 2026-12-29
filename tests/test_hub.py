@@ -168,6 +168,12 @@ class Opening(unittest.TestCase):
 
 
 class Guide(unittest.TestCase):
+    def test_the_server_starts_without_asking_the_network_for_a_name(self):
+        with TemporaryDirectory() as folder, mock.patch("socket.getfqdn", side_effect=AssertionError("slow")), mock.patch.object(hub, "stamp", lambda r: "x"):
+            server = hub.Server(Path(folder), 0)
+            self.assertGreater(server.server_port, 0)
+            server.server_close()
+
     def test_a_server_without_a_screen(self):
         self.assertFalse(hub.has_screen({"SSH_CONNECTION": "x"}))
         self.assertTrue(hub.quiet({"CI": "true"}))
