@@ -102,6 +102,11 @@ class Page(Project):
         self.assertEqual(self.ask("/api/approve", {"ids": [item]})[0], 200)
         self.assertIn("approved", self.text("Brain/BACKLOG.md"))
 
+    def test_stopping_is_always_answered(self):
+        for _ in range(6):
+            self.assertIn("stopped", self.good("hub", "--stop"))
+            self.good("hub", "--no-open")
+
     def test_the_page_by_hand_and_one_server(self):
         self.assertIn(str(self.facts["port"]), self.said)
         for _ in range(100):

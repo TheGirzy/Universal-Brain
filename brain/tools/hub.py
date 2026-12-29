@@ -2,6 +2,7 @@ import argparse
 import contextlib
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import re
@@ -10,7 +11,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
 import urllib.request
 import webbrowser
 from datetime import date
@@ -99,7 +99,7 @@ def ask(root, path, data=None):
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3) as answer:
             return json.loads(answer.read())
-    except (OSError, ValueError, urllib.error.URLError):
+    except (OSError, ValueError, http.client.HTTPException):
         return None
 
 
@@ -322,12 +322,13 @@ class Answer(BaseHTTPRequestHandler):
             return self.send(400, {"error": str(error)})
         if said is None:
             return self.send(404, {"error": "not here"})
-        return self.send(200, {"said": said, "state": state(self.server.root)} if self.path not in ("/api/stop", "/api/left") else {"said": said})
+        self.send(200, {"said": said, "state": state(self.server.root)} if self.path not in ("/api/stop", "/api/left") else {"said": said})
+        if self.path == "/api/stop":
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
 
     def act(self, given):
         root = self.server.root
         if self.path == "/api/stop":
-            threading.Thread(target=self.server.shutdown, daemon=True).start()
             return "stopped"
         if self.path == "/api/left":
             self.server.seen = 0.0
