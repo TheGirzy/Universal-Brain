@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+import autonomy
 import code_map
 from backlog import covers
 from common import config, git
@@ -124,6 +125,7 @@ def settings(root):
         found.append(f"{EXTRA}: `layers` is an object of names, each with `folders` and `may_use`; see Brain/SETTINGS.md")
     if not isinstance(facts.get("done_when", []), list) or not all(isinstance(c, str) and c.strip() for c in facts.get("done_when", [])):
         found.append(f"{EXTRA}: `done_when` is a list of sentences; see Brain/SETTINGS.md")
+    found += [f"{EXTRA}: {bad}; see Brain/SETTINGS.md" for bad in autonomy.settings_problems(facts)]
     days = facts.get("best_practices_days", 0)
     if type(days) is not int or days < 0:
         found.append(f"{EXTRA}: `best_practices_days` is a whole number of days, 0 for never; see Brain/SETTINGS.md")

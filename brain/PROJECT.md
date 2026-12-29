@@ -23,7 +23,7 @@ The owner's facts and rules. They win over everything else in the Brain. An agen
 
 | Action | Allowed |
 |---|---|
-| Start work that the owner did not ask for | No: put it on the backlog |
+| Start work that the owner did not ask for | No: put it on the backlog. In an autonomous run that the owner asked to keep going: yes, as its skill says |
 | Commit | Every agent, its own files, after the checks |
 | Push the current branch | Ask first |
 | Merge, tag, release, delete a branch, publish | Only on the owner's explicit request |

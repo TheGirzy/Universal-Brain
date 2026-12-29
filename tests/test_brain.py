@@ -140,7 +140,7 @@ class Hooks(Project):
         self.assertIsNone(self.hook("PreToolUse", tool_name="Bash", tool_input={"command": "ls"}))
 
     def test_an_autonomous_run_refuses_questions_and_an_early_stop(self):
-        self.good("run", "--session", "s1", "start", "--task", "one")
+        self.good("run", "--session", "s1", "start", "--task", "one", "--wait", "rest")
         self.assertEqual(self.hook("PreToolUse", tool_name="AskUserQuestion")["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertEqual(self.hook("Stop")["decision"], "block")
         self.assertIsNone(self.hook("Stop", "s2"))

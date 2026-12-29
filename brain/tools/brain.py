@@ -68,7 +68,7 @@ def parser():
     first.add_argument("--model", help="exact model name")
     first.add_argument("--session")
     backlog.add_commands(sub)
-    sub.add_parser("run", help="autonomous run: start, begin, done, park, decide, check, finish", add_help=False)
+    sub.add_parser("run", help="autonomous run: start, begin, done, park, add, permit, change, rest, decide, check, finish", add_help=False)
     sub.add_parser("sync", help="after a change of a skill or role: renew index and stubs")
     sub.add_parser("doctor", help="find faults in the Brain itself")
     sub.add_parser("test", help="run the project's own checks from project.json")

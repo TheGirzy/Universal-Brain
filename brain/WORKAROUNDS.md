@@ -8,7 +8,7 @@ Most rules are about the project and the owner. They do not age. The rules below
 
 A due item is no emergency and does not interrupt a task. A model that is new here, also after a switch during a session, gets a backlog item by itself; the agent that takes it does this:
 
-1. **New model:** read the official guide of its maker for prompts and agents. Take the test set with it ([tests/MODEL-EVAL.md](tests/MODEL-EVAL.md)) and compare with the last results. Look for: rules that it does not follow, steps that it no longer needs, limits that it has and others do not.
+1. **New model:** read the official guide of its maker for prompts and agents. Take the test set with it ([tests/MODEL-EVAL.md](tests/MODEL-EVAL.md)) and compare with the last results. Look for: rules that it does not follow, steps that it no longer needs, limits that it has and others do not, and statements in the skills about what a model can do that are no longer true for it.
 2. **New client:** find out how it loads rules and skills, and whether it has hooks. Correct the entry files or the table in PROJECT.md when it does not reach the Brain.
 3. **Workaround:** do its retest. Reproduce the old problem itself; that it "must be solved by now" proves nothing.
 4. **Still needed:** update "Made for". **No longer needed, or something new is needed:** propose the change to the owner with the evidence, by [CHANGING-THE-BRAIN.md](CHANGING-THE-BRAIN.md).

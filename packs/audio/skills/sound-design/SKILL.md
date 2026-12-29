@@ -6,7 +6,7 @@ description: Make, edit, vary and check sound effects, ambience, interface sound
 
 Every sound has a reason and a source in its world. The same file twice in a row, or a sound that does not fit its motion, breaks the feeling.
 
-Most agents cannot hear. Measurements find technical faults only; a person decides by ear.
+**Can you hear?** Models differ, and newer ones can do more, so test it: describe a sound file of the project whose content you do not know from its name, and let the owner compare. When you hear it right, listen to your own work before you show it. Otherwise measure, which finds technical faults only. With both, the owner has the last word on feeling.
 
 ## 1. One line per sound, before you make it
 

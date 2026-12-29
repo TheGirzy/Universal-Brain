@@ -33,11 +33,12 @@ You can change each one per project in `Brain/project.json`. [brain/SETTINGS.md]
 |---|---|---|
 | **You approve first.** Agents start only work that you asked for or approved | Agents find work faster than you can judge it. You keep the direction and the cost | `approval_before_start`: `false` |
 | **No comments in code.** Scripts consist solely of code, and a check stops new comments | A comment costs tokens each time it is read, and becomes wrong when the code changes while nothing checks it. Agents trust it and make mistakes. Clear names say the same and stay true | `guards.comments`: `false`, or `--allow-comments` with `init` |
-| **Claim before you change.** One agent per item and per file; an edit of a file that another agent claimed is refused | Agents cannot see each other's conversations, so this prevents double and lost work | `guards.claims`: `false` |
+| **Claim before you change.** One agent per item and per file; an edit of a file that another agent claimed is refused | Agents do not see each other's conversations, so this prevents double and lost work | `guards.claims`: `false` |
 | **Live between computers.** Claims and the backlog go through the Git remote of your project at once, without a commit | Two people otherwise do the same work twice. It needs no server and no extra account. Everyone who can read the remote can read the backlog | `share_live`: `false` |
 | **Skill first.** An agent is stopped once when it starts work without reading the skill for it | A skill that nobody read has no use | `guards.skills`: `false` |
 | **No double code** (on with the pack `coding`) | A copy is repaired in one place and stays wrong in the other | `guards.duplicates`: `false` |
 | **Look for best practices each month.** A session then puts a short search on the backlog; a model that is new in the project gets a check at once. Changes are proposed to you | Models change every few months, and old advice can make a new one worse | `best_practices_days`: `0` for never |
+| **An autonomous run asks first, once.** Before it starts, the agent asks whether it may spend money, publish, delete what cannot be recovered, add dependencies or change rules | Nobody is asked during the run, and these are hard to take back | `autonomous`: `allow`, `allow: <limit>` or `wait` for each |
 | **Chat pictures are not saved** | They take room and can be private | `save_images`: `true` |
 | **Pushing asks first** | A push is visible to others and hard to take back | Table "Permissions" in `Brain/PROJECT.md` |
 | **Somebody else than the maker reviews** | A maker overlooks its own mistakes | Your own rule in `Brain/PROJECT.md` |
@@ -48,6 +49,7 @@ You can change each one per project in `Brain/project.json`. [brain/SETTINGS.md]
 - **Backlog with claims.** See who works on what, give an item to an agent, and add the skills that it needs. A new item that looks like an existing one is pointed out. `brain.py waiting` lists what needs your yes.
 - **Order and proof.** An item can wait until another is closed (`--after`), and can say what must be seen before it closes (`--done-when`).
 - **Commit check for every agent.** A commit that holds files claimed on another computer, or files of two agents at once, is stopped. This also works for agents without hooks.
+- **Autonomous mode.** Say "do this autonomously", and the agent works without questions until your tasks are done. Say "keep going by yourself", and it then looks for more useful work until you stop it. An end time is possible with both. You get a report at the end.
 - **Code map.** `brain.py map` shows where code is and what uses it, for about twenty languages. It makes the map from your own project and renews it at each use, reading only changed files. An agent then reads some lines instead of whole files, which saves tokens. `map --view` makes a page for people.
 - **Memory.** `brain.py recall <words>` searches decisions, lessons, finished work and commits, and gives short hits with the place to read more.
 - **Affected tests.** `brain.py tests` finds and runs the tests that a change can touch, and remembers what passed.

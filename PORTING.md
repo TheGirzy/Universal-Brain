@@ -45,6 +45,7 @@ Code: [share.py](brain/tools/share.py), and its use in [backlog.py](brain/tools/
 | Done when | `conditions`, `done` | `--done-when` at `add`; `done` then needs `--checked` with what was seen. `done_when` in the settings holds for every item |
 | Switch of model | `model_now`, `recent_models` in [env_log.py](brain/tools/env_log.py), `model_switch` in [session.py](brain/tools/session.py) | A new model is noticed at the next message of the owner, not only at the start of a session |
 | Monthly search | `practices_due`, `practice_rows` | Puts "Look up current best practices" on the backlog when the last one is a month old |
+| Autonomous run | `permissions`, `next_step` in [autonomy.py](brain/tools/autonomy.py) | `--keep-going` finds new work after the last task until the owner stops it. `start` refuses while money, publishing, final deletion, dependencies or changed rules have no answer from the owner or the settings |
 | Weight of the rules | `weight` in [doctor.py](brain/tools/doctor.py) | A hint when every session loads more than 20,000 characters of rules |
 | Commit check for claims | `mixed` | Stops a commit with files that are claimed on another computer, or by two agents |
 | Room of a message | `said` in [hook.py](brain/tools/hook.py) | Claude Code cuts a hook message above 10,000 characters to a short preview; stay below it |

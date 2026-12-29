@@ -2,8 +2,9 @@ import datetime
 import json
 import re
 import shutil
+import unittest
 
-from tests.base import Project
+from tests.base import HOME, Project
 
 
 def day(ago=0):
@@ -219,3 +220,10 @@ class Size(Project):
         self.assertNotIn("Every session loads", self.good("doctor"))
         self.put("Brain/PROJECT.md", self.text("Brain/PROJECT.md") + "\nThe shop sells bread.\n" * 1000)
         self.assertIn("Every session loads", self.good("doctor"))
+
+
+class Dated(unittest.TestCase):
+    def test_no_text_fixes_what_models_cannot_do(self):
+        fixed = re.compile(r"\b(agents?|models?|AI|LLMs?)\s+(cannot|can't|can not|are unable to|will never)\b", re.I)
+        texts = [p for folder in ("brain", "packs", "entry") for p in (HOME / folder).rglob("*.md")] + [HOME / "README.md"]
+        self.assertEqual([f"{p.name}: {m[0]}" for p in texts for m in fixed.finditer(p.read_text(encoding="utf-8"))], [])

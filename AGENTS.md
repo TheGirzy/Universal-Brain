@@ -7,6 +7,7 @@ This repository is the source. A project gets a copy through `install.py`. Read 
 - Files in `SEEDS` in `install.py` are given once and then belong to the project. An update leaves them as they are.
 - Python standard library only, 3.10 or newer; Windows, macOS and Linux. Scripts consist solely of code (`brain/RULES.md`, rule 1).
 - Word each rule positively: the action or state that you want ([brain/CHANGING-THE-BRAIN.md](brain/CHANGING-THE-BRAIN.md), "Word it positively"). A test checks it.
+- Write what a model can or cannot do as a test ("Can you hear? Try ..."), so that it stays true for newer models. A rule that exists only for a limit of today gets a label and a retest in [brain/WORKAROUNDS.md](brain/WORKAROUNDS.md).
 - Write in simple English, and short: every line in `brain/RULES.md` costs each session.
 - Run `python tests/run.py` before each commit. A bug gets a test first.
 - [README.md](README.md) is the page that people see on GitHub. When a default, a best practice, a command or the way to install changes, change README.md and [brain/SETTINGS.md](brain/SETTINGS.md) in the same commit, with the reason of the default. Tell the owner when the short description on GitHub ("About") no longer fits.

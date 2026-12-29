@@ -2,6 +2,13 @@
   "approval_before_start": true,
   "share_live": true,
   "best_practices_days": 30,
+  "autonomous": {
+    "money": "ask",
+    "publish": "ask",
+    "delete": "ask",
+    "dependencies": "ask",
+    "rules": "ask"
+  },
   "guards": {
     "claims": true,
     "skills": true,
