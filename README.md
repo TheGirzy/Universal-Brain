@@ -6,14 +6,16 @@ One brain for any project. Agents of different companies (Claude, Codex, Gemini 
 
 You need [Python](https://www.python.org/downloads/) 3.10 or newer and [Git](https://git-scm.com/downloads). There is nothing else to install.
 
-**1. Get the Brain**, one time per computer. Fork it first when you want to make your own version; only the owner changes this one.
+Every project gets its own Brain. One computer can hold many projects, each with a Brain that grows in its own direction.
+
+**1. Download this repository.** This folder is only the installer, and you can use the same one for all your projects.
 
 ```
 git clone https://github.com/TheGirzy/Universal-Brain.git
 cd Universal-Brain
 ```
 
-**2. Put it in your project.** On macOS and Linux, write `python3` in place of `python`.
+**2. Put a Brain in your project.** Repeat this step for each project that you want to give one. On macOS and Linux, write `python3` in place of `python`.
 
 ```
 python install.py init "path/to/your/project"
@@ -25,7 +27,9 @@ It looks at the files and chooses the fitting packs. Choose them yourself with `
 
 **4. Look at the Brain Hub.** At the start of a session it opens in your browser: who works on what, what needs your yes, the code map, and all settings. You find it in your project as `Brain/Hub.html`.
 
-**5. Commit the new files and push them.** A second computer or person then only clones or pulls your project. The Brain is inside it, and claims are shared from the first command on.
+**5. Commit the new files and push them.** The Brain is part of the project, so on another computer you clone or pull the project and its Brain comes along. Claims are shared from the first command on.
+
+Do you want to change the Brain itself for all your projects? Fork this repository, and install from your fork.
 
 ## The defaults, and why
 
