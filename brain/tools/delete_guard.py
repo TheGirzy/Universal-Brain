@@ -663,8 +663,8 @@ def real(path):
 def settled(target, mine):
     if not absolute(target) or any(above(place, target) for place in mine):
         return target
-    folder, sign, _ = re.split(r"[*?\[]", target)[0].rstrip("/" if not re.search(r"[*?\[]", target) else "").rpartition("/")
-    return real(folder).rstrip("/") + target[len(folder):] if sign and folder else target
+    folder, _, _ = re.split(r"[*?\[]", target)[0].rstrip("/" if not re.search(r"[*?\[]", target) else "").rpartition("/")
+    return real(folder).rstrip("/") + target[len(folder):] if folder and not re.fullmatch(r"[A-Za-z]:", folder) and os.path.isdir(folder) else target
 
 
 def split(target):
@@ -821,7 +821,7 @@ def judged(root, reader):
     mine = bases(root)
     reader.found = list(dict.fromkeys((settled(t, mine), deep) for t, deep in reader.found))
     reader.synced = [settled(t, mine) for t in reader.synced]
-    reader.git_cleans = [(settled(t, mine) if re.search(r"[*?\[]", t) else real(t), ignored) for t, ignored in reader.git_cleans]
+    reader.git_cleans = [(real(t) if os.path.isdir(t) else settled(t, mine), ignored) for t, ignored in reader.git_cleans]
     for target, deep in [*reader.found, *((path, True) for path in reader.synced)]:
         what = critical(root, target, deep)
         if what and not ((target, deep) not in reader.found and "another" in what):
