@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -290,3 +291,18 @@ class Deletion(Project):
         self.assertIsNone(out)
         out = self.hook("PreToolUse", tool_name="Write", tool_input={"file_path": str(self.root / "Brain/tools/../project.json"), "content": '{"guards": {"deletion": false}}'})
         self.assertIn("owner", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_a_project_that_is_opened_through_a_link(self):
+        link = self.base / "linked"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.root), str(link))
+        else:
+            link.symlink_to(self.root, target_is_directory=True)
+        there = link.as_posix()
+        self.refused(["rm -rf docs art game", "rm -rf d* a* g*", "find docs art game -type f -delete", f'rm -rf "{there}/docs" "{there}/art" "{there}/game"', "rm -rf .", "rm -rf ./*", "rm -rf Brain", "rm -rf .git"], cwd=link)
+        self.refused([f'rm -rf "{there}/docs" "{there}/art" "{there}/game"'])
+        self.passes(["rm -rf node_modules", "rm docs/f1.txt", "rm -rf docs", f'rm "{there}"'], cwd=link)
+        for n in range(25):
+            self.put(f"fresh/n{n}.txt", "x\n")
+        self.refused(["git clean -fd", "rm -rf fresh"], cwd=link)

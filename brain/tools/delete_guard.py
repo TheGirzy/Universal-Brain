@@ -660,6 +660,13 @@ def real(path):
     return os.path.realpath(path).replace("\\", "/")
 
 
+def settled(target, mine):
+    if not absolute(target) or any(above(place, target) for place in mine):
+        return target
+    folder, sign, _ = re.split(r"[*?\[]", target)[0].rstrip("/" if not re.search(r"[*?\[]", target) else "").rpartition("/")
+    return real(folder).rstrip("/") + target[len(folder):] if sign and folder else target
+
+
 def split(target):
     star = re.search(r"[*?\[]", target)
     if not star:
@@ -811,7 +818,10 @@ def cleaned(base, cleans):
 def judged(root, reader):
     for what in reader.wiped:
         return f"This would delete {what}. {WHO}."
-    reader.found = list(dict.fromkeys(reader.found))
+    mine = bases(root)
+    reader.found = list(dict.fromkeys((settled(t, mine), deep) for t, deep in reader.found))
+    reader.synced = [settled(t, mine) for t in reader.synced]
+    reader.git_cleans = [(settled(t, mine) if re.search(r"[*?\[]", t) else real(t), ignored) for t, ignored in reader.git_cleans]
     for target, deep in [*reader.found, *((path, True) for path in reader.synced)]:
         what = critical(root, target, deep)
         if what and not ((target, deep) not in reader.found and "another" in what):
