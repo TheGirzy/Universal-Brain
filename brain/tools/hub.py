@@ -37,6 +37,7 @@ LIVE = 60
 SNAPSHOT = 600
 START_WAIT = 20
 CONTACT = 65
+RECENT = 1000
 
 
 def quiet(env=os.environ):
@@ -180,7 +181,7 @@ def backlog_facts(root):
     opened = [item(r) for r in rows(log.read(OPEN)) if len(r) == CELLS]
     closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4])} for r in rows(log.read(DONE)) if len(r) == 6]
     closed.sort(key=lambda r: r["date"], reverse=True)
-    return {"choices": {"type": TYPES, "priority": PRIORITIES, "state": CHOICES}, "active": active, "items": opened, "closed": closed[:100], "closed_total": len(closed)}
+    return {"choices": {"type": TYPES, "priority": PRIORITIES, "state": CHOICES}, "active": active, "items": opened, "closed": closed[:RECENT], "closed_total": len(closed)}
 
 
 def knowledge(root):

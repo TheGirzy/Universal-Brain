@@ -2,6 +2,10 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.11.0
+
+- The backlog in the Brain Hub has buttons per category (bug, feature, ...), which work together with the stage and the search. Each button shows how many items it has.
+
 ## 1.10.0
 
 - The backlog in the Brain Hub can be changed by hand: category, priority and stage of each open item. A change reaches other computers at once. Work of an agent asks first. For agents: `brain.py change <id>`.

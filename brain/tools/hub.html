@@ -72,9 +72,12 @@ h2{font-size:17px;margin:0;font-weight:650}
 .status small{color:var(--muted);display:block;font-size:13.5px}
 .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
 .field{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-width:0}
+.tools:has(#filter){align-items:start}
 .tools .field{width:290px;max-width:100%}
 .seg{display:inline-flex;background:var(--sunk);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
 .seg button{border:0;background:none;padding:5px 12px;border-radius:7px;color:var(--muted);font-weight:500;font-size:14px}
+.seg i{font-style:normal;font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--muted);margin-left:3px}
+#filter{display:grid;gap:10px;justify-items:start}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14);font-weight:600}
 .setting{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 28px;padding:15px 20px;border-top:1px solid var(--line);align-items:center}
@@ -181,7 +184,7 @@ const byId = id => document.getElementById(id);
 const safe = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const isLive = !!START.key;
 let data = START.state, tab = "overview", codeStarted = false, stale = false, lost = false, aside = false;
-const look = {status: "all", text: "", knowledge: "lessons"};
+const look = {status: "all", type: "all", text: "", knowledge: "lessons"};
 const kept = {get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { return; } }};
 
 function theme(next) {
@@ -253,23 +256,29 @@ function ago(seconds) {
   return minutes < 2 ? "just now" : minutes < 90 ? `${minutes} minutes ago` : minutes < 2880 ? `${Math.round(minutes / 60)} hours ago` : `${Math.round(minutes / 1440)} days ago`;
 }
 
-const segments = (choices, now, name) => `<div class="seg" role="group">${choices.map(([v, label]) => `<button data-${name}="${safe(v)}" aria-pressed="${String(v) === String(now)}">${safe(label)}</button>`).join("")}</div>`;
+const segments = (choices, now, name, title = "") => `<div class="seg" role="group" ${title && `aria-label="${title}"`}>${choices.map(([v, label, n]) => `<button data-${name}="${safe(v)}" aria-pressed="${String(v) === String(now)}">${safe(label)}${n === undefined ? "" : ` <i>${n}</i>`}</button>`).join("")}</div>`;
 
+const STAGES = [["all", "Open", () => true], ["yes", "Needs your yes", waits], ["approved", "Approved", i => i.status === "approved"], ["busy", "In progress", i => i.status === "in progress"], ["hold", "On hold", i => i.status === "on hold"], ["closed", "Finished"]];
+const SHOWN = 200;
 function backlog() {
-  const items = data.backlog.items, some = {all: () => true, yes: waits, approved: i => i.status === "approved", busy: i => i.status === "in progress", hold: i => i.status === "on hold"};
+  const b = data.backlog, spot = document.activeElement?.matches?.("#filter button:focus-visible") ? Object.entries(document.activeElement.dataset)[0] : null;
   if (!byId("find")) {
     byId("backlog").innerHTML = `<h1>Backlog</h1><p class="lead">Everything that is open, proposed or finished.${isLive ? " Change the category, priority or stage of an open item right here." : ""} Ask any agent to add something.</p><div class="tools"><div id="filter"></div><input class="field" id="find" type="search" placeholder="Search the backlog" aria-label="Search the backlog"></div><div id="found"></div>`;
     byId("find").oninput = e => { look.text = e.target.value; backlog(); };
   }
-  byId("filter").innerHTML = segments([["all", "Open"], ["yes", "Needs your yes"], ["approved", "Approved"], ["busy", "In progress"], ["hold", "On hold"], ["closed", "Finished"]], look.status, "status");
-  const has = text => look.text.toLowerCase().split(/\s+/).every(w => text.toLowerCase().includes(w));
-  if (look.status === "closed") {
-    const hits = data.backlog.closed.filter(c => has(Object.values(c).join(" ")));
-    byId("found").innerHTML = card("Finished", `${hits.length} shown`, hits.map(c => `<div class="row"><span class="id">${safe(c.id)}</span><div><p>${safe(c.summary)}</p><div class="meta">${safe(c.type)} · ${safe(c.date)}</div></div><span class="tag">${safe(c.result)}</span></div>`).join("") || `<p class="none">Nothing found.</p>`);
-    return;
-  }
-  const hits = items.filter(some[look.status]).filter(i => has([i.id, i.summary, i.where, i.type, i.agent, i.to].join(" ")));
-  byId("found").innerHTML = card("Open items", `${hits.length} of ${items.length}`, byPriority(hits).map(i => itemRow(i, waits(i) ? yes(i.id) : isLive ? "" : tagOf(i), picks(i))).join("") || `<p class="none">${items.length ? "Nothing fits this filter." : "The backlog is empty."}</p>`);
+  const words = look.text.toLowerCase().split(/\s+/), has = text => words.every(w => text.toLowerCase().includes(w));
+  const open = b.items.filter(i => has([i.id, i.summary, i.where, i.type, i.agent, i.to].join(" "))), closed = b.closed.filter(c => has(Object.values(c).join(" ")));
+  const inStage = ([id, , fits]) => id === "closed" ? closed : open.filter(fits), ofType = list => look.type === "all" ? list : list.filter(i => i.type === look.type);
+  const here = inStage(STAGES.find(([id]) => id === look.status)), hits = ofType(here);
+  const types = [...new Set([...(b.choices?.type || []), ...here.map(i => i.type)])].filter(type => type === look.type || here.some(i => i.type === type));
+  byId("filter").innerHTML = segments(STAGES.map(s => [s[0], s[1], ofType(inStage(s)).length]), look.status, "status", "Stage")
+    + segments([["all", "All categories", here.length], ...types.map(type => [type, spoken("type", type), here.filter(i => i.type === type).length])], look.type, "category", "Category");
+  if (spot) document.querySelector(`#filter [data-${spot[0]}="${spot[1]}"]`)?.focus();
+  const title = `${STAGES.find(([id]) => id === look.status)[1]}${look.type === "all" ? "" : `: ${spoken("type", look.type).toLowerCase()}`}`, total = look.status === "closed" ? b.closed.length : b.items.length;
+  const row = look.status === "closed" ? c => `<div class="row"><span class="id">${safe(c.id)}</span><div><p>${safe(c.summary)}</p><div class="meta">${safe(c.type)} · ${safe(c.date)}</div></div><span class="tag">${safe(c.result)}</span></div>`
+    : i => itemRow(i, waits(i) ? yes(i.id) : isLive ? "" : tagOf(i), picks(i));
+  const list = look.status === "closed" ? hits.slice(0, SHOWN) : byPriority(hits);
+  byId("found").innerHTML = card(safe(title), hits.length > list.length ? `the newest ${list.length} of ${hits.length}` : `${hits.length} of ${total}`, list.map(row).join("") || `<p class="none">${total ? "Nothing fits this filter." : look.status === "closed" ? "Nothing is finished yet." : "The backlog is empty."}</p>`);
 }
 
 function knowledge() {
@@ -351,8 +360,9 @@ document.addEventListener("click", event => {
   if (d.tab) show(d.tab);
   else if (d.approve) { b.disabled = true; act("/api/approve", {ids: [d.approve]}, `${d.approve} is approved`); }
   else if ("all" in d) { const ids = needsYes().map(i => i.id); b.disabled = true; act("/api/approve", {ids}, `${ids.length} items are approved`); }
-  else if (d.go) { look.status = d.go; show("backlog"); }
+  else if (d.go) { look.status = d.go; look.type = "all"; show("backlog"); }
   else if (d.status) { look.status = d.status; backlog(); }
+  else if (d.category) { look.type = d.category; backlog(); }
   else if (d.knowledge) { look.knowledge = d.knowledge; knowledge(); }
   else if ("update" in d) { b.disabled = true; b.textContent = "Looking…"; act("/api/update", {}); }
   else if (d.switch) save(d.switch, b.getAttribute("aria-checked") !== "true");

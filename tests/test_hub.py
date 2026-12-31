@@ -95,6 +95,13 @@ class Page(Project):
         self.assertEqual((state["items"], state["closed"][0]["id"], state["closed"][0]["type"]), ([], item, "feature"))
         self.good("check")
 
+    def test_the_page_can_count_all_finished_items_per_category(self):
+        done = self.text("Brain/BACKLOG-DONE.md").rstrip("\n")
+        self.put("Brain/BACKLOG-DONE.md", done + "\n" + "".join(f"| B{n:03d} | {'bug' if n % 2 else 'feature'} | done | 2027-01-01 10:00 | Item {n} | x |\n" for n in range(1, 251)))
+        state = json.loads(self.ask("/api/state")[1])["backlog"]
+        self.assertEqual((state["closed_total"], sum(c["type"] == "bug" for c in state["closed"])), (250, 125))
+        self.assertLess({"bug", "feature"}, set(state["choices"]["type"]))
+
     def test_work_that_the_owner_takes_belongs_to_no_session(self):
         item = self.add("Mine")
         with mock.patch.dict(hub.os.environ, {"CLAUDE_CODE_SESSION_ID": "of-an-agent"}):
