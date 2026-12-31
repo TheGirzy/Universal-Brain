@@ -4,7 +4,7 @@ description: Decide on, set up, repair or change a CI/CD pipeline (automatic che
 ---
 # Delivery pipeline
 
-A pipeline runs the checks on a clean computer after each push. It finds what works only on the maker's computer, and holds for every agent, also one that skipped a check.
+A pipeline runs the checks on a clean computer after each push. It finds what works only on the maker's computer, and holds for every agent, also one that skipped a check. (Work that agents repeat in the project, such as an export, is a pipeline of the Brain: skill `pipelines`.)
 
 ## Does this project need one?
 
@@ -20,7 +20,7 @@ Give the owner your advice in two lines, with what it costs (minutes, money, acc
 ## Checks (CI)
 
 1. Use what the remote offers (GitHub Actions, GitLab CI and so on). Read its present documentation for versions and limits.
-2. Run the same commands as `checks` and `tests` in `Brain/project.json`, so that there is one source.
+2. Run the same commands as `checks`, `lint` and `tests` in `Brain/project.json`, so that there is one source.
 3. Fast first: style and types, then tests, then builds. Independent parts at the same time. A guide: an answer within ten minutes.
 4. Test on each system and version that the project promises to support, and on no others.
 5. Give the job only the rights that it needs; read-only is the start. Secrets live in the secret store of the remote. Pin actions of others to a version.

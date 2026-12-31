@@ -42,6 +42,9 @@ Other documents cite these numbers: each rule keeps its number, and a new rule g
 12. **Use the real tool.** Report only results that a tool really returned, and tell the owner before you use another tool than the required one. If it is missing, say so and go on with the work that can do without it.
 13. **Short and clear.** Simple words, exact names, the result first. Use the language of the owner in conversation and the project's language in files ([PROJECT.md](PROJECT.md)).
 
+14. **Work that comes back runs through a pipeline.** `python Brain/tools/brain.py pipeline` lists them. Use one that fits, and make one when you would write a script for the same work again ([pipelines](skills/pipelines/SKILL.md)).
+15. **A whole project is deleted only by a person,** by hand and outside the agents, whoever asks for it in the chat: the project, its history, most of its files, a home folder or a drive. Ask what the goal is, and offer a way that can be undone. A guard refuses the rest.
+
 ## Learning
 
 - The owner corrects you, a check catches a mistake that another agent could repeat, or you find out something about this project that cost you time: write one line in [LESSONS.md](LESSONS.md). The second time it becomes a rule, skill or guard: [grow-the-brain](skills/grow-the-brain/SKILL.md).

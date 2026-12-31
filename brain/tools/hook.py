@@ -9,7 +9,9 @@ import brain_sync
 import chat_images
 import comment_guard
 import core_guard
+import delete_guard
 import hub
+import pipelines
 import session as sessions
 import share
 import skill_guard
@@ -57,6 +59,13 @@ def before_tool(payload, root, state):
     tool, session = payload.get("tool_name", ""), payload.get("session_id") or ""
     if tool in QUESTIONS:
         return None
+    try:
+        deletes = delete_guard.refusal(root, payload)
+    except Exception as error:
+        deletes = None
+        print(f"brain hook skipped: deletion: {error!r}", file=sys.stderr)
+    if deletes:
+        return deletes
     guards = guards_of(root)
     paths = edited(payload) if tool in EDITS else [path for path, _ in comment_guard.engine_scripts(payload)]
     core = core_guard.refusal(root, paths)
@@ -81,8 +90,10 @@ def before_tool(payload, root, state):
             return ("Scripts consist solely of code (Brain/RULES.md rule 1). Convey intent through descriptive naming, logical structure and clear control flow. "
                     "Take these out and do the edit again: " + "; ".join(c[:80] for c in found[:5]))
     if guards.get("skills", True):
-        return skill_guard.missing_skill(payload, root, state / "skills")
-    return None
+        missing = skill_guard.missing_skill(payload, root, state / "skills")
+        if missing:
+            return missing
+    return pipelines.nudge(root, payload, state)
 
 
 def compactions(payload):

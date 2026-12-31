@@ -261,10 +261,11 @@ function knowledge() {
     decisions: ["Your decisions", k.decisions.map(d => line(d.subject, [d.decision, d.why].filter(Boolean).join(" Why: "), d.date)), "Decisions that you make for later work appear here."],
     skills: ["Skills", own(k.skills).map(skill), "No skills."],
     roles: ["Roles", own(k.roles).map(skill), "No roles."],
+    pipelines: ["Pipelines", (k.pipelines || []).map(p => line(p.name, p.text)), "Work that comes back the same way becomes a pipeline: fixed steps that every agent runs. Ask any agent to make one."],
     models: ["Models and tools seen here", k.models.map(m => line(m.name, m.values.join(", "))), "Each model or tool that works here is recorded, and a new model gets a check."]
   };
   const [title, list, empty] = pages[look.knowledge];
-  byId("knowledge").innerHTML = `<h1>Knowledge</h1><p class="lead">What the agents learned in this project, and the skills they read before they work.</p><div class="tools">${segments(Object.keys(pages).map(p => [p, {lessons: "Lessons", decisions: "Decisions", skills: "Skills", roles: "Roles", models: "Models"}[p]]), look.knowledge, "knowledge")}</div>${card(title, String(list.length), list.join("") || `<p class="none">${empty}</p>`)}`;
+  byId("knowledge").innerHTML = `<h1>Knowledge</h1><p class="lead">What the agents learned in this project, and the skills they read before they work.</p><div class="tools">${segments(Object.keys(pages).map(p => [p, {lessons: "Lessons", decisions: "Decisions", skills: "Skills", roles: "Roles", pipelines: "Pipelines", models: "Models"}[p]]), look.knowledge, "knowledge")}</div>${card(title, String(list.length), list.join("") || `<p class="none">${empty}</p>`)}`;
 }
 
 function control(e) {

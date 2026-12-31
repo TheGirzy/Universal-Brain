@@ -23,6 +23,7 @@ import code_map
 import env_log
 import options
 import share
+import pipelines
 import skills
 import updater
 from backlog import BY, CELLS, DONE, DONE_WHEN, OPEN, STATUS, SUMMARY, TAKEN, WHERE, Backlog, assigned, awaited, bare, rows
@@ -188,6 +189,7 @@ def knowledge(root):
             "decisions": [{"date": c[0], "subject": plain(c[1]), "decision": plain(c[2]), "why": plain(c[3]) if len(c) > 3 else ""} for c in table(root, "Brain/decisions/DECISIONS.md", 3)],
             "skills": [{"name": n, "text": f.get("description", "").strip("\"'"), "own": f"Brain/skills/{n}/SKILL.md" not in managed} for n, f in known_skills.items()],
             "roles": [{"name": n, "text": f.get("description", "").strip("\"'"), "own": f"Brain/roles/{n}.md" not in managed} for n, f in roles.items()],
+            "pipelines": [{"name": n, "text": f["description"], "use": pipelines.usage(n, f)} for n, f in pipelines.readable(root).items()],
             "models": [{"name": n, "values": v} for n, v in env_log.history(root).items()]}
 
 
@@ -211,7 +213,7 @@ def state(root):
             "update": {**{k: update.get(k) for k in ("status", "version", "was", "checked", "at", "text", "news", "joining")}, "said": updater.described(update)},
             "live": {"on": bool(live.where), "problem": part(live.problem, "")},
             "backlog": part(lambda: backlog_facts(root), {"active": [], "items": [], "closed": [], "closed_total": 0}),
-            "knowledge": part(lambda: knowledge(root), {"lessons": [], "decisions": [], "skills": [], "roles": [], "models": []}),
+            "knowledge": part(lambda: knowledge(root), {"lessons": [], "decisions": [], "skills": [], "roles": [], "pipelines": [], "models": []}),
             "runs": part(lambda: runs(root), []), "settings": options.listed(root), "stamp": stamp(root)}
 
 

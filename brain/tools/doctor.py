@@ -9,8 +9,11 @@ import affected
 import comment_guard
 import core_guard
 import cover_guard
+import delete_guard
 import dup_guard
 import env_log
+import lint
+import pipelines
 import project_guard
 import share
 import skills
@@ -51,7 +54,7 @@ def weight(root):
     total, general = sum(sizes.values()), core_guard.files(root)
     own = [p.parent for p in sorted((root / "Brain/skills").glob("*/SKILL.md")) if p.relative_to(root).as_posix() not in general]
     found = [f"Skill {p.name} is of this project and has no trigger.txt, so nothing chooses it or asks for it: add its words (Brain/CHANGING-THE-BRAIN.md, step 4)" for p in own if not (p / "trigger.txt").is_file()]
-    found += core_guard.unread(root)
+    found += core_guard.unread(root) + lint.hints(root)
     core = core_guard.changed(root)
     if core:
         found.append(f"This project changed or added {len(core)} file(s) in the core that updates replace: {', '.join(core[:5])}{' ...' if len(core) > 5 else ''}. "
@@ -89,6 +92,8 @@ def pre_commit(root):
     staged = [f for f in git(root, "diff", "--cached", "--name-only", "-z").split("\0") if f]
     if any(f.startswith(("Brain/skills/", "Brain/roles/")) for f in staged):
         found += skills.problems(root)
+    if any(f.startswith("Brain/pipelines/") for f in staged):
+        found += pipelines.problems(root)
     guards = guards_of(root)
     if guards.get("claims", True):
         live = share.Share(root, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), patience=share.QUICK)
@@ -103,9 +108,10 @@ def pre_commit(root):
         found.append("new copy of code or of a file: use or extend the existing one (Brain/RULES.md rule 10)")
     if guards.get("tests", False) and not git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
         found += cover_guard.untested(root)
-    found += core_guard.staged(root)
+    found += core_guard.staged(root) + delete_guard.staged(root)
     found += project_guard.problems(root)
     found += project_guard.settings(root)
+    found = found or lint.staged(root)
     tests = not found and config(root).get("tests", {}).get("on_commit")
     staged = set(affected.changed(root, staged=True)) if tests else set()
     apart = sorted(staged & set(git(root, "diff", "--name-only", "-z").split("\0")))
@@ -139,7 +145,7 @@ def install_hook(root):
 def doctor(root):
     log = Backlog(root)
     found = problems(log.read(OPEN), log.read(DONE), "", log.read(DONE))
-    found += skills.problems(root) + env_log.problems(root) + dead_links(root) + project_guard.settings(root)
+    found += skills.problems(root) + pipelines.problems(root) + env_log.problems(root) + dead_links(root) + project_guard.settings(root)
     for name in ("Brain/project.json", ".claude/settings.json", ".codex/hooks.json"):
         try:
             read_json(root / name, {})

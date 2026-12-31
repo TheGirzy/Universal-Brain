@@ -13,6 +13,8 @@ import doctor
 import dup_guard
 import env_log
 import hub
+import lint
+import pipelines
 import process_report
 import project_guard
 import recall
@@ -73,12 +75,14 @@ def parser():
     backlog.add_commands(sub)
     sub.add_parser("run", help="autonomous run: start, begin, done, park, add, permit, change, rest, decide, check, finish", add_help=False)
     sub.add_parser("skills", help="the few skills that fit a task: skills <words> --files <paths>", add_help=False)
+    sub.add_parser("pipeline", help="work that comes back, as fixed steps with inputs and a check: run, show, new, check", add_help=False)
     sub.add_parser("sync", help="after a change of a skill or role: renew index and stubs")
     sub.add_parser("doctor", help="find faults in the Brain itself")
     sub.add_parser("test", help="run the project's own checks from project.json")
     sub.add_parser("map", help="where code is and what uses it, without reading files", add_help=False)
     sub.add_parser("recall", help="search what was done, decided and learned here", add_help=False)
     sub.add_parser("tests", help="find and run the tests that your changes can affect", add_help=False)
+    sub.add_parser("lint", help="run the linters and own rules on your changes; --fix repairs, --audit says what can be set up", add_help=False)
     sub.add_parser("setup", help="what this computer needs for the project; --install installs it", add_help=False)
     sub.add_parser("images", help="save the pictures of the chats in the project (when switched on)", add_help=False)
     live = sub.add_parser("live", help="share claims and backlog with the other computers now, and show if that works")
@@ -103,7 +107,7 @@ def parser():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     passed_on = {"run": autonomy.main, "report": process_report.main, "eval": brain_eval.main, "map": code_map.main, "recall": recall.main,
-                 "tests": affected.main, "setup": setup.main, "images": chat_images.main, "update": updater.main, "hub": hub.main, "skills": skills.main}
+                 "tests": affected.main, "setup": setup.main, "images": chat_images.main, "update": updater.main, "hub": hub.main, "skills": skills.main, "pipeline": pipelines.main, "lint": lint.main}
     if argv and argv[0] in passed_on:
         return passed_on[argv[0]](argv[1:])
     a = parser().parse_args(argv)

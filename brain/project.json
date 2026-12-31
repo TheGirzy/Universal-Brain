@@ -13,13 +13,17 @@
     "rules": "ask"
   },
   "guards": {
+    "deletion": true,
     "claims": true,
     "skills": true,
     "comments": true,
+    "pipelines": true,
+    "lint": true,
     "duplicates": false,
     "tests": false
   },
   "done_when": [],
   "checks": [],
+  "lint": [],
   "watch": []
 }

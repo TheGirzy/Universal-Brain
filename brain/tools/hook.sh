@@ -15,10 +15,21 @@ case "$input" in
               *) call="$input" ;;
             esac
             case "$call" in
-              *[Ss]cript*|*[Ss]hader*|*[Dd]elete*|*[Rr]emove*|*[Mm]ove*|*[Rr]ename*) hit=1 ;;
+              *[Ss]cript*|*[Ss]hader*|*[Dd]elete*|*[Rr]emove*|*[Mm]ove*|*[Rr]ename*|*[Tt]rash*|*deletion*) hit=1 ;;
               *'"path"'*|*'"file_path"'*|*'"uri"'*|*'"file"'*|*'"filename"'*)
                 case "$call" in *'"content'*|*'"code"'*|*'"text"'*|*'"new'*|*'"replacement"'*|*'"source"'*|*'"edits"'*) hit=1 ;; esac ;;
             esac ;;
+        esac
+        case "$input" in
+          *[!A-Za-z0-9_-][Rr][Mm][!A-Za-z0-9_-]*|*'\n'[Rr][Mm][!A-Za-z0-9_-]*|*'\t'[Rr][Mm][!A-Za-z0-9_-]*) hit=1 ;;
+          *[!A-Za-z0-9_-][Rr][Dd][!A-Za-z0-9_-]*|*'\n'[Rr][Dd][!A-Za-z0-9_-]*|*'\t'[Rr][Dd][!A-Za-z0-9_-]*) hit=1 ;;
+          *[!A-Za-z0-9_-][Rr][Ii][!A-Za-z0-9_-]*|*'\n'[Rr][Ii][!A-Za-z0-9_-]*|*'\t'[Rr][Ii][!A-Za-z0-9_-]*) hit=1 ;;
+          *[!A-Za-z0-9_-][Dd][Ee][Ll][!A-Za-z0-9_-]*|*'\n'[Dd][Ee][Ll][!A-Za-z0-9_-]*|*'\t'[Dd][Ee][Ll][!A-Za-z0-9_-]*) hit=1 ;;
+          *[Rr][Ee][Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]*|*[Rr][Mm][Dd][Ii][Rr]*|*[Ee][Rr][Aa][Ss][Ee]*|*[Uu][Nn][Ll][Ii][Nn][Kk]*|*[Ss][Hh][Rr][Ee][Dd]*|*[Rr][Ii][Mm][Rr][Aa][Ff]*|*[Rr][Mm][Tt][Rr][Ee][Ee]*|*[Rr][Mm][Ss][Yy][Nn][Cc]*|*[Rr][Mm]_[Rr]*) hit=1 ;;
+          *[Dd][Ee][Ll][Ee][Tt][Ee]*|*[Tt][Rr][Aa][Ss][Hh]*|*remove*[Ss]ync*|*emptyDir*|*remove_*|*git*clean*|*robocopy*|*ROBOCOPY*|*Robocopy*) hit=1 ;;
+          *[Mm][Kk][Ff][Ss]*|*[Ww][Ii][Pp][Ee][Ff][Ss]*|*[Dd][Ii][Ss][Kk][Pp][Aa][Rr][Tt]*|*[Ff][Oo][Rr][Mm][Aa][Tt]-[Vv][Oo][Ll][Uu][Mm][Ee]*|*[Cc][Ll][Ee][Aa][Rr]-[Dd][Ii][Ss][Kk]*|*[Ii][Nn][Ii][Tt][Ii][Aa][Ll][Ii][Zz][Ee]-[Dd][Ii][Ss][Kk]*|*[Ff][Oo][Rr][Mm][Aa][Tt]' '[A-Za-z]:*) hit=1 ;;
+          *project.json*deletion*|*deletion*project.json*|*guards.deletion*) hit=1 ;;
+          *'<<'*|*python*' -c '*|*node*' -e '*) hit=1 ;;
         esac
         for file in "$dir"/../skills/*/trigger.txt "$dir"/../skills/*/trigger.own.txt; do
           [ -f "$file" ] || continue

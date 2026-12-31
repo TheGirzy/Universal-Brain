@@ -1,0 +1,3 @@
+file;Lint;(?i)(^|/)(eslint\.config\.\w+|\.eslintrc[^/]*|\.?biome\.jsonc?|\.?ruff\.toml|\.flake8|\.golangci\.\w+|\.rubocop\.yml|\.?clippy\.toml|\.stylelintrc[^/]*|\.swiftlint\.yml)$
+file;lint;(?i)(^|/)(eslint\.config\.\w+|\.eslintrc[^/]*|\.?biome\.jsonc?|\.?ruff\.toml|\.golangci\.\w+|\.stylelintrc[^/]*|\.swiftlint\.yml)$
+task;;lint(?:er|ers|ing)?|lint[- ]rules?|eslint|ruff|biome|clippy|static analysis|code style|formatter|type ?check(?:s|er|ing)?

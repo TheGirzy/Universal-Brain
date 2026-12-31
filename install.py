@@ -255,7 +255,8 @@ def joined(mine, base, theirs):
 
 PROBE_CALLS = [{"tool_name": "Write", "tool_input": {"file_path": "src/probe.py", "content": "def probe():\n    return 1\n"}},
                {"tool_name": "mcp__engine__create_script", "tool_input": {"path": "src/probe.py", "contents": "def probe():\n    return 1\n"}},
-               {"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}]
+               {"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}},
+               {"tool_name": "Bash", "tool_input": {"command": "rm -rf src/none"}}]
 
 
 def put_probe(copy, env):
@@ -274,7 +275,7 @@ def faults(root, known=None):
         copy = Path(folder)
         shutil.copytree(root / "Brain", copy / "Brain", ignore=shutil.ignore_patterns(".state", ".update", "__pycache__"))
         facts = {k: v for k, v in load(copy / "Brain/project.json", "a settings file").items() if k not in ("checks", "tests", "needs")}
-        facts["guards"] = dict.fromkeys(("claims", "comments", "duplicates", "skills", "tests"), True)
+        facts["guards"] = dict.fromkeys(("claims", "comments", "deletion", "duplicates", "lint", "pipelines", "skills", "tests"), True)
         (copy / "Brain/project.json").write_text(json.dumps(facts), encoding="utf-8")
         put_probe(copy, env)
         for args, given in ((["brain.py", "doctor"], ""), (["brain.py", "active"], ""), (["brain.py", "map"], ""), *probes, (["brain.py", "pre-commit"], "")):
@@ -597,7 +598,7 @@ def learned(a):
         if name in old["files"]:
             if digest(path.read_bytes()) != old["files"][name]:
                 changed.append(name)
-        elif inside in ("skills", "roles", "tools", "own") and not name.endswith("skills/INDEX.md"):
+        elif inside in ("skills", "roles", "tools", "own", "pipelines") and not name.endswith("skills/INDEX.md"):
             own.append(name)
     lessons = [line for line in (root / "Brain/LESSONS.md").read_text(encoding="utf-8").splitlines() if re.match(r"\| \d{4}", line)] \
         if (root / "Brain/LESSONS.md").is_file() else []

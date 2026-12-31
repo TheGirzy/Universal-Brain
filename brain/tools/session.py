@@ -6,6 +6,7 @@ import code_map
 import core_guard
 import doctor
 import env_log
+import pipelines
 import setup
 import share
 import updater
@@ -101,6 +102,9 @@ def welcome(root, agent, session, client, versions, fresh=True):
     mine = {i: c for i, c in busy.items() if not log.away(c) and (c["agent"] == agent or session and c["session"] == session)}
     out.append(f"Before you open files: `{TOOL} recall <words>` finds what was done and decided here" +
                (f", `{TOOL} map <name>` gives the lines of code and their users." if code_map.has_code(root) else "."))
+    ready = pipelines.overview(root)
+    if ready:
+        out.append(ready)
     if mine:
         out.append("Yours, in progress:\n" + "\n".join(describe(i, c) for i, c in mine.items()))
     others = {i: c for i, c in busy.items() if i not in mine}

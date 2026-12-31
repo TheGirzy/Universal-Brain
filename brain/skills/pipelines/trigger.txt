@@ -1,0 +1,2 @@
+file;Brain/pipelines/;(?:^|/)Brain/pipelines/
+task;;(?:make|create|add|build|repair|change) (?:a |an |the |new )*(?:\w+ )?pipelines?|same (?:script|steps)|reusable script|automate|batch (?:export|import|convert\w*)|throwaway script

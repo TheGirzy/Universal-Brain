@@ -2,6 +2,12 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.9.0
+
+- Pipelines: work that comes back becomes fixed steps with inputs and a check, in `Brain/pipelines/`. `brain.py pipeline` lists, runs, makes and checks them. `start` names one that fits, and an agent that writes the third script for the same work is stopped once. Setting `guards.pipelines`, on by default.
+- Lint rules: linters in `lint` run on the changed files and refuse a commit with findings (`guards.lint`, on by default; without entries it does nothing). `brain.py lint` runs them, `--fix` repairs, `--audit` says what fits the project. Own rules in `instead` can carry examples that `doctor` tests. Skill `lint-rules` in the pack `coding`. `tests.on_commit` is now a switch in the Hub.
+- Protection against deletion: a command, patch or commit that deletes the whole project, its history, most of its files, the home folder or a drive is refused, also when somebody asks for it in the chat. Setting `guards.deletion`, on by default; only the owner switches it off.
+
 ## 1.8.0
 
 - The core of the Brain (the files that updates replace) is protected while `auto_update` is on: an edit or commit that changes it is refused, with the place where the change belongs. So an update always fits.

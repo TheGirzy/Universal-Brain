@@ -17,8 +17,8 @@ About fifteen minutes, one time, by one agent. Claim it: `add --type research --
    - `watch`: tools whose new version matters, `{"name": "Godot", "file": "project.godot", "pattern": "config/features=.*?\"(\\d+\\.\\d+)"}`, or a list in a JSON file, `{"name": "Package", "file": "package.json", "path": ["dependencies"]}`.
    - `tests`: `{"command": "python -m pytest {files}"}` lets `brain.py tests` run only the tests that a change can affect.
    - `needs`: what a computer must have to work here, so that a second computer hears what is missing.
-   - `guards`: `claims` (files of others), `skills` (read the skill first), `comments` (scripts consist solely of code), `duplicates` (finds new copies of code or files), `tests` (new code comes with a test).
-   - A project with code: run `python Brain/tools/brain.py tests --audit`. No pipeline while the project has a remote: give your advice on one (skill delivery-pipeline of the pack `coding`). For a game that is often only checks without the engine.
+   - `guards`: `deletion` (keeps the project from being deleted), `claims` (files of others), `skills` (read the skill first), `comments` (scripts consist solely of code), `pipelines` (one pipeline in place of like scripts), `duplicates` (finds new copies of code or files), `tests` (new code comes with a test).
+   - A project with code: run `python Brain/tools/brain.py lint --audit` and `python Brain/tools/brain.py tests --audit`. No pipeline while the project has a remote: give your advice on one (skill delivery-pipeline of the pack `coding`). For a game that is often only checks without the engine.
 4. **Skills.** Are the packs right for this project? The owner adds one with the installer of the Universal Brain (`add-pack`). Keep only the skills that belong here.
 5. **Starting backlog.** Add what you found that is open, broken or missing, as proposals.
 6. Change the status line to `Setup status: READY (date)`, run `doctor`, and tell the owner in a few lines what the Brain now knows and what is still UNSET.
@@ -30,9 +30,10 @@ About fifteen minutes, one time, by one agent. Claim it: `add --type research --
 | A mistake, a surprise, a correction by the owner | One line in [LESSONS.md](../../LESSONS.md). Already there? Raise "Seen" |
 | "Seen" is 2 or more, or one time is already too much | Propose a form: a guard when a script can check it, else a line in a skill, else a rule |
 | The owner decides something that holds for later | A row in [DECISIONS.md](../../decisions/DECISIONS.md) |
+| The same steps or a like script for the second or third time | Make a pipeline ([pipelines](../pipelines/SKILL.md)) |
 | The same explanation for the third time, or a kind of work without a skill that will come back | Propose a skill |
 | A speed-up, fix or setting that a later change could undo without anybody noticing | Propose a `keep` entry in `project.json` |
-| The same slow or outdated way of working comes back in code | Propose an `instead` entry |
+| The same mistake, or a slow or outdated way, comes back in code | Propose a lint rule: a rule of the linter, or an `instead` entry with examples (skill `lint-rules` of the pack `coding`) |
 | Parts of the code start to depend on each other in the wrong direction | Propose `layers` |
 | The project has a standard of its own (style, architecture, tone, formula) that agents keep asking for | A project skill or document that shows it, with one approved example |
 

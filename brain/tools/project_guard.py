@@ -159,7 +159,17 @@ def crossings(root, layers, pairs, old, new, the_map=None):
     return found
 
 
-LISTS = {"needs": ("name", "check"), "keep": ("id", "file", "pattern", "why"), "instead": ("id", "files", "pattern", "use"), "checks": ("name", "command")}
+LISTS = {"needs": ("name", "check"), "keep": ("id", "file", "pattern", "why"), "instead": ("id", "files", "pattern", "use"), "checks": ("name", "command"), "lint": ("name", "files", "command")}
+
+
+def examples(entry):
+    try:
+        rule = re.compile(entry["pattern"], re.M)
+        shown = {kind: entry[kind] if isinstance(entry.get(kind), list) else [] for kind in ("bad", "good")}
+        missed, hit = [t for t in shown["bad"] if not rule.search(t)], [t for t in shown["good"] if rule.search(t)]
+    except (KeyError, TypeError, re.error) as error:
+        return [f"{EXTRA}: [{entry.get('id')}] in `instead` has a wrong pattern or example ({error})"]
+    return [f"{EXTRA}: [{entry.get('id')}] does not find its bad example: {t}" for t in missed] + [f"{EXTRA}: [{entry.get('id')}] stops its good example: {t}" for t in hit]
 
 
 def settings(root, facts=None):
@@ -170,6 +180,13 @@ def settings(root, facts=None):
             if not isinstance(value, list) or not isinstance(entry, dict) or any(k not in entry for k in wanted):
                 found.append(f"{EXTRA}: each entry of `{key}` needs {', '.join(wanted)}; see Brain/SETTINGS.md")
                 break
+    better, linters = facts.get("instead", []), facts.get("lint", [])
+    found += [bad for entry in (better if isinstance(better, list) else []) if isinstance(entry, dict) for bad in examples(entry)]
+    if isinstance(linters, list) and any(isinstance(e, dict) and all(k in e for k in LISTS["lint"]) and not (
+            isinstance(e["files"], list) and e["files"] and all(isinstance(v, str) and v.strip() for v in [e["name"], e["command"], e.get("fix", "-"), e.get("in", "-"), *e["files"]])) for e in linters):
+        found.append(f"{EXTRA}: `lint` holds `name`, `command` and `fix` as text, `in` as a folder, and `files` as a list of paths; see Brain/SETTINGS.md")
+    if isinstance(linters, list) and any("{" in f for e in linters if isinstance(e, dict) and isinstance(e.get("files"), list) for f in e["files"] if isinstance(f, str)):
+        found.append(f"{EXTRA}: `files` in `lint` takes `*` and `**`; write `{{a,b}}` as two paths")
     layers = facts.get("layers", {})
     if not isinstance(layers, dict) or any(not isinstance(v, dict) or not isinstance(v.get("folders"), list) for v in layers.values()):
         found.append(f"{EXTRA}: `layers` is an object of names, each with `folders` and `may_use`; see Brain/SETTINGS.md")
@@ -193,6 +210,9 @@ def settings(root, facts=None):
         found.append(f"{EXTRA}: `best_practices_days` is a whole number of days, 0 for never; see Brain/SETTINGS.md")
     if facts.get("auto_update", True) not in (True, False, "ask") or type(facts.get("auto_update", True)) is int:
         found.append(f"{EXTRA}: `auto_update` is true, \"ask\" or false; see Brain/SETTINGS.md")
+    run = facts.get("tests") if isinstance(facts.get("tests"), dict) else {}
+    if not isinstance(run.get("command", ""), str) or not isinstance(run.get("on_commit", False), bool):
+        found.append(f"{EXTRA}: in `tests`, `command` is text and `on_commit` is true or false; see Brain/SETTINGS.md")
     if not isinstance(facts.get("tests", {}), dict):
         found.append(f"{EXTRA}: `tests` is an object with `command`; see Brain/SETTINGS.md")
     elif not isinstance(facts.get("tests", {}).get("without", {}), dict) or not all(isinstance(w, str) and w.strip() for w in facts.get("tests", {}).get("without", {}).values()):

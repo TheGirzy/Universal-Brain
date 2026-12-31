@@ -11,13 +11,17 @@ GROUPS = [
     ("Working together", [
         ("approval_before_start", "switch", True, "You approve work first", "Agents start only what you asked for or approved. They find work faster than you can judge it."),
         ("share_live", "switch", True, "Share live between computers", "Claims and the backlog go through your Git remote at once, so two computers never do the same work."),
+        ("guards.deletion", "switch", True, "Protect the project from deletion", "An agent cannot delete the whole project, its history, most of its files or your home folder, also when someone asks for it in the chat. Only you switch this off."),
         ("guards.claims", "switch", True, "Protect claimed files", "An agent cannot change a file that another agent is working on."),
     ]),
     ("Quality", [
         ("guards.skills", "switch", True, "Read the skill first", "An agent is stopped once when it starts work without reading the skill for it."),
         ("guards.comments", "switch", True, "Code without comments", "Scripts consist solely of code. Comments cost tokens each time they are read, and go out of date."),
+        ("guards.pipelines", "switch", True, "One pipeline for work that comes back", "An agent is stopped once when it writes the third script for the same work, or one for which a pipeline exists."),
         ("guards.duplicates", "switch", False, "Stop copies of code", "A commit with a new copy of existing code or files is refused."),
         ("guards.tests", "switch", False, "New code comes with a test", "A commit with new code that no test reaches is refused. Work that only a person can judge is listed as an exception, with its reason."),
+        ("tests.on_commit", "switch", False, "Run the tests before each commit", "Runs the tests that a change can touch and refuses the commit when one fails. It needs a test command: ask any agent to set it. Best when they take less than a minute."),
+        ("guards.lint", "switch", True, "Enforce the lint rules", "A commit with findings of the connected linters is refused. Ask any agent which linter fits this project."),
         ("done_when", "lines", [], "Always check before closing", "One condition per line. An agent must say what it saw for each one before any item closes."),
     ]),
     ("Autonomous runs", [

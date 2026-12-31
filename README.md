@@ -39,10 +39,13 @@ You can change each one per project in the Brain Hub, under Settings, or in `Bra
 |---|---|---|
 | **You approve first.** Agents start only work that you asked for or approved | Agents find work faster than you can judge it. You keep the direction and the cost | `approval_before_start`: `false` |
 | **No comments in code.** Scripts consist solely of code, and a check stops new comments | A comment costs tokens each time it is read, and becomes wrong when the code changes while nothing checks it. Agents trust it and make mistakes. Clear names say the same and stay true | `guards.comments`: `false`, or `--allow-comments` with `init` |
+| **Nobody deletes the project through an agent.** A command or commit that deletes the whole project, its history, most of its files, your home folder or a drive is refused, also when someone asks for it in the chat | It takes a second and one careless sentence. Known accidents went this way while the written rules forbade it, so a guard decides and not the model | `guards.deletion`: `false`, only by you; an agent that edits it is refused |
+| **Work that comes back becomes a pipeline.** An agent that writes the third script for the same work is stopped once, and pointed to a pipeline | A new script each time costs tokens, differs a little each time, and nobody tested it | `guards.pipelines`: `false` |
 | **Claim before you change.** One agent per item and per file; an edit of a file that another agent claimed is refused | Agents do not see each other's conversations, so this prevents double and lost work | `guards.claims`: `false` |
 | **Live between computers.** Claims and the backlog go through the Git remote of your project at once, without a commit | Two people otherwise do the same work twice. It needs no server and no extra account. Everyone who can read the remote can read the backlog | `share_live`: `false` |
 | **Skill first.** Each task gets at most three skills, only those that fit. An agent is stopped once when a tool, file or command shows that work starts without its skill | A skill that nobody read has no use, and one that the work does not need costs tokens | `guards.skills`: `false` |
 | **New code comes with tests** (on with the pack `coding`). A commit with new code that no test reaches is refused | Code without a test breaks unseen when the next agent changes it. Work that only a person can judge is listed as an exception | `guards.tests`: `false`, or `tests.without` for some paths |
+| **Lint rules are enforced.** A commit with findings of a connected linter is refused, for every agent. The Brain sees which linter a project has, and says when one is useful | A written rule depends on an agent that follows it. A lint rule stops everybody the same way, and costs no tokens | `guards.lint`: `false`, or an empty `lint` |
 | **It updates itself.** The Brain installs each new tested version, and keeps what your project added. Meanwhile agents add own rules, skills and scripts in their own places, and leave the core files as they came | Repairs and new best practices reach all your projects without work | `auto_update`: `"ask"` or `false`; `update_commit`: `false` to commit updates yourself |
 | **The Hub opens by itself**, at most once a day and only when it is not open | You see at once what waits for you | `open_hub`: `false`, and open `Brain/Hub.html` yourself |
 | **No double code** (on with the pack `coding`) | A copy is repaired in one place and stays wrong in the other | `guards.duplicates`: `false` |
@@ -53,6 +56,17 @@ You can change each one per project in the Brain Hub, under Settings, or in `Bra
 | **Somebody else than the maker reviews** | A maker overlooks its own mistakes | Your own rule in `Brain/PROJECT.md` |
 | **Rules say what to do**, not what is forbidden | The makers of the models advise it: a clear action leaves less to guess | A style, only advised by `doctor` |
 
+## Pipelines
+
+A pipeline is work that comes back, such as an export, a conversion or a report, as fixed steps in your project (`Brain/pipelines/<name>/`). Every agent runs the same one, only the inputs differ, and it proves its result with a check. Ask any agent: **"Make a pipeline for this."**
+
+```
+python Brain/tools/brain.py pipeline
+python Brain/tools/brain.py pipeline run make-icons source=art/logo.png
+```
+
+It checks the inputs before it starts, stops at the first fault with the reason, and goes on from there after a repair. A pipeline that publishes, spends money or cannot be undone asks for your yes at each run. Updates of the Brain leave your pipelines alone.
+
 ## The Brain Hub
 
 One page per project, for people:
@@ -62,7 +76,7 @@ One page per project, for people:
 | Overview | Who works on what, what needs your yes (approve with one click), what is ready and just finished, and the version of the Brain |
 | Backlog | Everything that is open or finished, with a search |
 | Code map | The parts of your code and what uses what |
-| Knowledge | Lessons, your decisions, skills, roles, and the models that worked here |
+| Knowledge | Lessons, your decisions, skills, roles, pipelines, and the models that worked here |
 | Settings | Every switch with its reason |
 
 **Where to find it:** open `Brain/Hub.html` in your project, or run `python Brain/tools/brain.py hub`. It opens by itself once a day; many agents share one page. Switch that off under Settings, "Open this page by itself".
@@ -77,6 +91,7 @@ The page runs only on your computer: a small program listens on 127.0.0.1, asks 
 - **Autonomous mode.** Say "do this autonomously", and the agent works without questions until your tasks are done. Say "keep going by yourself", and it then looks for more useful work until you stop it. An end time is possible with both. You get a report at the end.
 - **Code map.** `brain.py map` shows where code is and what uses it, for about twenty languages. It makes the map from your own project and renews it at each use, reading only changed files. An agent then reads some lines instead of whole files, which saves tokens. People see it in the Hub.
 - **Memory.** `brain.py recall <words>` searches decisions, lessons, finished work and commits, and gives short hits with the place to read more.
+- **Lint rules and tests that hold.** `brain.py lint --audit` looks at your project and says which linter and test command fit. Rules of your own ("use the log instead of print") need one line, work for every language and stop only new uses. Tests before each commit are a switch in the Hub.
 - **Affected tests.** `brain.py tests` finds and runs the tests that a change can touch, and remembers what passed. It names tests that use something that is gone, and `--audit` finds code without tests and tests that lost their subject.
 - **CI/CD where it fits.** With the pack `coding`, an agent advises whether a pipeline is worth it for your project, and sets it up after your yes. For a game that is often only a check of data and plain code.
 - **Guards of your own.** Protect a speed-up, forbid a slow way, or keep parts of the code apart, with one line in the settings.
@@ -145,6 +160,7 @@ A project with an older Brain of its own can switch to this one, or take parts o
 
 - Live sharing needs a Git remote where every participant may push. Without network an agent refuses to claim, unless it uses `--offline`; then the first claim that reached the remote wins.
 - Another computer sees a change of the backlog when an agent there runs a command, gets a message or edits a file (checked at most once per one or two minutes). The claim itself always asks the remote.
+- The protection against deletion reads commands. It knows the usual ways, also through variables, `find`, PowerShell and code in a command, and no such check knows them all: a script that deletes files when it runs can pass it. So push often: a copy on another computer is the real safety. The sandbox of your client adds a wall that does not depend on reading commands.
 - Claude Code and Codex have hooks that refuse a wrong edit. Other clients follow the written rules and use `brain.py hello`; only the commit check stops them. A hook does not see every change that a shell command makes to a file.
 - The Hub is one page per project, on the computer where the agents work. A session over SSH or in the cloud does not open it.
 - The code map and the check for tests link by name. It is a good first list, no proof.

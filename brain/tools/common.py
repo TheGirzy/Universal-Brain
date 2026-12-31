@@ -97,7 +97,7 @@ def reading(root, kind, name):
 
 def read_json(path, default):
     try:
-        found = json.loads(Path(path).read_text(encoding="utf-8"))
+        found = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return default
     except ValueError:

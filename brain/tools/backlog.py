@@ -443,6 +443,10 @@ class Backlog:
         chosen = skills or for_item(self.root, f"{bare(row[SUMMARY])} {row[WHERE]}", files)
         if chosen:
             out.append(f"Read first: {', '.join(path for s in chosen for path in reading(self.root, 'skills', s))}. Leave the other skills closed until the work turns to them")
+        import pipelines
+        ready = pipelines.hint(self.root, bare(row[SUMMARY]))
+        if ready:
+            out.append(ready)
         return "\n".join(out)
 
     def away(self, claim):

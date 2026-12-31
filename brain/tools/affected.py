@@ -17,8 +17,8 @@ KEEP = 300
 
 def changed(root, staged=False):
     if staged:
-        return [f for f in git(root, "diff", "--cached", "--name-only", "-z").split("\0") if f]
-    return sorted({f for args in (("diff", "HEAD", "--name-only", "-z"), ("ls-files", "-o", "--exclude-standard", "-z")) for f in git(root, *args).split("\0") if f})
+        return [f for f in git(root, "diff", "--cached", "--relative", "--name-only", "-z").split("\0") if f]
+    return sorted({f for args in (("diff", "HEAD", "--relative", "--name-only", "-z"), ("ls-files", "-o", "--exclude-standard", "-z")) for f in git(root, *args).split("\0") if f})
 
 
 def named(root, paths):
@@ -71,7 +71,7 @@ def run(root, paths, only_list=False):
     command = config(root).get("tests", {}).get("command")
     if only_list or not found:
         return 0
-    if not command:
+    if not isinstance(command, str) or not command.strip():
         print("Set `tests.command` in Brain/project.json to run them from here, for example \"python -m pytest {files}\".")
         return 0
     line = command.replace("{files}", subprocess.list2cmdline(found))

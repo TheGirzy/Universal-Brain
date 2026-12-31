@@ -32,6 +32,8 @@ If the advice conflicts with a rule of the owner, that rule stays until the owne
 |---|---|
 | A wish, fact or rule of this project that every task needs | [PROJECT.md](PROJECT.md), as short as possible. It wins over RULES.md |
 | Steps or knowledge for one kind of work | An own skill, `Brain/skills/<own name>/` |
+| A rule for code that a program can check | `lint` or `instead` in `Brain/project.json` ([SETTINGS.md](SETTINGS.md)) |
+| Work that comes back with the same steps | A pipeline in `Brain/pipelines/<name>/` ([pipelines](skills/pipelines/SKILL.md)) |
 | Something that a skill or role of the core should do differently here | `THIS-PROJECT.md` in the folder of that skill, or `Brain/roles/this-project/<role>.md`. Agents read it right after the original, and it wins |
 | More tools, files, commands or words that must lead to a skill of the core | `trigger.own.txt` in the folder of that skill, with the same lines as `trigger.txt` |
 | A skill of the core that does not fit here at all | `skills_off` in `project.json` |
