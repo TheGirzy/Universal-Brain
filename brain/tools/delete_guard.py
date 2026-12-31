@@ -707,7 +707,7 @@ def critical(root, target, deep=True):
                 return f"another whole project ({path})"
             if same(path).endswith("/.git"):
                 return f"the history of another project ({path})"
-            if same(path).endswith("/brain") and os.path.isfile(f"{path}/RULES.md"):
+            if path.casefold().endswith("/brain") and os.path.isfile(f"{path}/RULES.md"):
                 return f"the Brain of another project ({path})"
     return ""
 
