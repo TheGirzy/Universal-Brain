@@ -21,6 +21,8 @@ WORK = "Brain/work"
 TYPES = ("bug", "security", "feature", "design", "content", "polish", "cleanup", "architecture", "research", "check")
 PRIORITIES = ("high", "medium", "low")
 RESULTS = ("done", "dropped", "kept as feature")
+CHOICES = ("open", "waits for owner", "approved", "in progress", "on hold", "done", "dropped")
+OWNER = "owner"
 QUIET = timedelta(days=2)
 REMIND = timedelta(hours=1)
 STAMP = "%Y-%m-%d %H:%M"
@@ -373,6 +375,36 @@ class Backlog:
             self.replace(text, row)
         return f"{', '.join(ident for ident, *_ in found)} {'is' if len(found) == 1 else 'are'} approved"
 
+    def change(self, a):
+        if not (a.type or a.priority or a.state):
+            raise ValueError("say what changes: --type, --priority or --state")
+        text, row = self.find(a.id)
+        memory, taken = self.memory(), TAKEN.fullmatch(row[STATUS])
+        claim = memory["claims"].get(a.id)
+        holder = claim["agent"] if claim else taken[2] if taken else None
+        if a.state and holder and holder != OWNER and not a.take_over:
+            raise ValueError(f"{a.id} is taken by {holder}{self.away(claim)}. Only the owner takes it away (--take-over)")
+        if a.state == "in progress":
+            self.start(argparse.Namespace(id=a.id, agent=OWNER, task=None, files=[], approved=True, take_over=True))
+            memory = self.memory()
+            memory["claims"][a.id]["files"] = []
+            self.remember(memory)
+        elif a.state and memory["claims"].pop(a.id, None):
+            self.remember(memory)
+        text, row = self.find(a.id)
+        row[TYPE], row[PRIORITY] = a.type or row[TYPE], a.priority or row[PRIORITY]
+        if a.state in ("open", "waits for owner"):
+            row[STATUS] = a.state
+        elif a.state == "approved" and not row[STATUS].startswith("approved"):
+            row[STATUS] = f"approved ({self.now:%Y-%m-%d})"
+        elif a.state == "on hold":
+            row[STATUS] = f"on hold ({clean(a.reason or '') or 'by the owner'})"
+        self.replace(text, row)
+        if a.state in ("done", "dropped"):
+            return self.done(argparse.Namespace(id=a.id, agent=holder or OWNER, result=a.state, summary=bare(row[SUMMARY]), reason=a.reason or "closed by the owner", checked="the owner closed it" if a.state == "done" and self.conditions(row) else None))
+        lost = f". {holder} worked on it: tell that agent to stop" if a.state and holder and holder != OWNER else ""
+        return f"{a.id} is now {row[TYPE]}, {row[PRIORITY]}, {row[STATUS]}{lost}"
+
     def waiting(self, a):
         found = [r for r in rows(self.read(OPEN)) if len(r) == CELLS and r[STATUS] in ("open", "waits for owner")]
         found.sort(key=lambda r: (PRIORITIES.index(r[PRIORITY]) if r[PRIORITY] in PRIORITIES else len(PRIORITIES), number(r[0])))
@@ -634,6 +666,13 @@ def add_commands(sub):
     add.add_argument("--after", nargs="+", default=[], metavar="ID", help="items that must be closed first")
     approve = sub.add_parser("approve", help="record the owner's yes")
     approve.add_argument("id", nargs="+")
+    change = sub.add_parser("change", help="change the type, priority or state of an item, as the owner wants it")
+    change.add_argument("id")
+    change.add_argument("--type", choices=TYPES)
+    change.add_argument("--priority", choices=PRIORITIES)
+    change.add_argument("--state", choices=CHOICES, help="`in progress` means that the owner does it")
+    change.add_argument("--reason", help="why it is on hold or closed")
+    change.add_argument("--take-over", action="store_true", help="the owner takes it from the agent that works on it")
     sub.add_parser("waiting", help="what waits for the owner's approval")
     assign = sub.add_parser("assign", help="give an item to an agent, with skills")
     assign.add_argument("id")
@@ -674,7 +713,7 @@ def add_commands(sub):
     sub.add_parser("check", help="check the rows of the backlog")
 
 
-COMMANDS = ("add", "approve", "assign", "start", "files", "stop", "done", "next", "waiting", "active", "check")
+COMMANDS = ("add", "approve", "change", "assign", "start", "files", "stop", "done", "next", "waiting", "active", "check")
 
 
 def describe(ident, claim, where=""):

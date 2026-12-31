@@ -45,6 +45,25 @@ class TwoComputers(Project):
         self.assertIn("refs/brain/live", self.git("ls-remote", "origin"))
         self.assertEqual(self.git("ls-remote", "--heads", "origin").count("\n"), 1)
 
+    def test_a_change_of_the_owner_reaches_the_other_computer_also_back_and_forth(self):
+        item = self.add("Shared", "--approved")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "item")
+        for priority in ("high", "low", "high", "medium", "low"):
+            self.good("change", item, "--priority", priority)
+            self.good("live", root=self.other)
+            self.assertIn(f"| {priority} |", self.rows(self.other)[0])
+            self.assertEqual(self.rows(), self.rows(self.other))
+        self.good("start", item, "--agent", "b", "--files", "src/b.py", root=self.other)
+        self.assertIn("b on another computer", self.bad("change", item, "--state", "on hold"))
+        self.good("change", item, "--state", "on hold", "--take-over")
+        self.assertIn("Nobody", self.good("active", root=self.other))
+        self.assertEqual(self.rows(), self.rows(self.other))
+        self.good("start", item, "--agent", "b", "--approved", root=self.other)
+        self.good("change", item, "--state", "done", "--take-over")
+        self.good("live", root=self.other)
+        self.assertEqual((self.rows(self.other), len(self.rows(self.other, "BACKLOG-DONE"))), ([], 1))
+
     def test_the_same_agent_name_on_two_computers_is_two_agents(self):
         item = self.add("x", "--approved")
         self.good("start", item, "--agent", "codex-1")

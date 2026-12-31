@@ -13,7 +13,7 @@
 html,body{margin:0}
 body{min-height:100vh}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:228px minmax(0,1fr)}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
@@ -48,6 +48,17 @@ h2{font-size:17px;margin:0;font-weight:650}
 .row .id{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px;padding-top:1px}
 .row p{margin:0;overflow-wrap:anywhere}
 .row .meta{color:var(--muted);font-size:13.5px;margin-top:2px;overflow-wrap:anywhere}
+.picks{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.pick{appearance:none;border:1px solid var(--line);border-radius:7px;padding:3px 26px 3px 10px;font-size:13.5px;font-weight:500;cursor:pointer;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23889088' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 9px center}
+.pick:hover{border-color:var(--accent)}
+.pick:disabled{opacity:.55;cursor:default}
+.pick option{background:var(--panel);color:var(--ink)}
+.pick.bad{background-color:var(--bad-tint);color:var(--bad)}.pick.warn{background-color:var(--warn-tint);color:var(--warn)}.pick.go{background-color:var(--tint);color:var(--accent)}
+#ask{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:22px 24px;width:min(460px,calc(100vw - 40px));box-shadow:0 18px 50px rgba(0,0,0,.28)}
+#ask::backdrop{background:rgba(0,0,0,.4)}
+#ask p{margin:8px 0 16px;color:var(--muted);overflow-wrap:anywhere}
+#ask .field{width:100%;box-sizing:border-box;margin-bottom:16px}
+#ask form>div{display:flex;gap:10px;justify-content:flex-end}
 .none{padding:6px 20px 20px;color:var(--muted);margin:0}
 .tag{display:inline-block;font-size:12.5px;line-height:20px;padding:0 8px;border-radius:6px;background:var(--sunk);color:var(--muted);white-space:nowrap;font-weight:500}
 .tag.go{background:var(--tint);color:var(--accent)}.tag.warn{background:var(--warn-tint);color:var(--warn)}.tag.bad{background:var(--bad-tint);color:var(--bad)}
@@ -161,6 +172,7 @@ line.inh{stroke-dasharray:6 4}
 <main id="knowledge" class="view" hidden></main>
 <main id="settings" class="view" hidden></main>
 </div>
+<dialog id="ask" aria-labelledby="ask-title"></dialog>
 <div id="toast" role="status"></div>
 <script>
 const START = __DATA__;
@@ -168,7 +180,7 @@ const TABS = [["overview", "Overview"], ["backlog", "Backlog"], ["code", "Code m
 const byId = id => document.getElementById(id);
 const safe = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const isLive = !!START.key;
-let data = START.state, tab = "overview", codeStarted = false, lost = false, aside = false;
+let data = START.state, tab = "overview", codeStarted = false, stale = false, lost = false, aside = false;
 const look = {status: "all", text: "", knowledge: "lessons"};
 const kept = {get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { return; } }};
 
@@ -203,13 +215,21 @@ const waits = i => i.status === "open" || i.status === "waits for owner";
 const needsYes = () => data.backlog.items.filter(waits);
 const tagOf = i => i.status === "in progress" ? `<span class="tag go">In progress</span>` : i.status === "approved" ? `<span class="tag">${i.after.length ? "Later" : "Ready"}</span>` : i.status === "on hold" ? `<span class="tag">On hold</span>` : `<span class="tag warn">Needs your yes</span>`;
 const pressing = i => i.priority === "high" ? `<span class="tag bad">High</span> ` : "";
-const details = i => [i.type, i.where, i.agent && `${i.agent} since ${i.since}`, i.to !== "anyone" && `for ${i.to}`, i.after.length && `after ${i.after.join(", ")}`, i.done_when.length && `done when: ${i.done_when.join("; ")}`].filter(Boolean).map(safe).join(" · ");
-const itemRow = (i, end) => `<div class="row"><span class="id">${safe(i.id)}</span><div><p>${pressing(i)}${safe(i.summary)}</p><div class="meta">${details(i)}</div></div><div>${end}</div></div>`;
+const details = (i, full = true) => [full && i.type, i.where, i.reason && `on hold: ${i.reason}`, i.agent && `${i.agent} since ${i.since}`, i.to !== "anyone" && `for ${i.to}`, i.after.length && `after ${i.after.join(", ")}`, i.done_when.length && `done when: ${i.done_when.join("; ")}`].filter(Boolean).map(safe).join(" · ");
+const itemRow = (i, end, picks = "") => `<div class="row"><span class="id">${safe(i.id)}</span><div><p>${picks ? "" : pressing(i)}${safe(i.summary)}</p><div class="meta">${details(i, !picks)}</div>${picks}</div><div>${end}</div></div>`;
+const STATES = {open: "Needs your yes", "waits for owner": "Needs your decision", approved: "Approved", "in progress": "In progress", "on hold": "On hold", done: "Finished", dropped: "Dropped"};
+const NAMES = {type: "Category", priority: "Priority", state: "Stage"};
+const spoken = (field, value) => field === "state" ? STATES[value] || value : value.charAt(0).toUpperCase() + value.slice(1);
+const tint = (field, value) => field === "priority" && value === "high" ? "bad" : field === "state" ? {open: "warn", "waits for owner": "warn", "in progress": "go"}[value] || "" : "";
+const pick = (i, field, value) => `<select class="pick ${tint(field, value)}" data-item="${safe(i.id)}" data-field="${field}" title="${NAMES[field]}" aria-label="${NAMES[field]} of ${safe(i.id)}">${[...new Set([value, ...data.backlog.choices[field]])].sort((a, b) => data.backlog.choices[field].indexOf(a) - data.backlog.choices[field].indexOf(b)).map(v => `<option value="${safe(v)}" ${v === value ? "selected" : ""}>${safe(spoken(field, v))}</option>`).join("")}</select>`;
+const picks = i => isLive ? `<div class="picks">${pick(i, "type", i.type)}${pick(i, "priority", i.priority)}${pick(i, "state", i.status)}</div>` : "";
+const rank = i => { const at = ["high", "medium", "low"].indexOf(i.priority); return at < 0 ? 3 : at; };
+const byPriority = list => [...list].sort((a, b) => rank(a) - rank(b));
 const yes = id => isLive ? `<button class="btn" data-approve="${safe(id)}" aria-label="Approve ${safe(id)}">Approve</button>` : `<span class="tag warn">Needs your yes</span>`;
 const card = (title, note, body) => `<section class="card"><header><h2>${title}</h2><small>${note || ""}</small></header>${body}</section>`;
 
 function overview() {
-  const b = data.backlog, waiting = needsYes(), ready = b.items.filter(i => i.status === "approved" && !i.after.length);
+  const b = data.backlog, waiting = byPriority(needsYes()), ready = byPriority(b.items.filter(i => i.status === "approved" && !i.after.length));
   const names = new Map(b.items.map(i => [i.id, i]));
   const working = b.active.map(a => `<div class="row"><span class="id">${safe(a.id)}</span><div><p>${safe(names.get(a.id)?.summary || a.id)}</p><div class="meta"><b>${safe(a.agent)}</b>${a.away ? " on another computer" : ""} · since ${safe(a.since)}${a.files.length ? ` · ${a.files.slice(0, 4).map(safe).join(", ")}${a.files.length > 4 ? ` and ${a.files.length - 4} more` : ""}` : ""}</div></div><span class="tag go">Working</span></div>`).join("");
   const u = data.update, runs = data.runs;
@@ -238,7 +258,7 @@ const segments = (choices, now, name) => `<div class="seg" role="group">${choice
 function backlog() {
   const items = data.backlog.items, some = {all: () => true, yes: waits, approved: i => i.status === "approved", busy: i => i.status === "in progress", hold: i => i.status === "on hold"};
   if (!byId("find")) {
-    byId("backlog").innerHTML = `<h1>Backlog</h1><p class="lead">Everything that is open, proposed or finished. Ask any agent to add something.</p><div class="tools"><div id="filter"></div><input class="field" id="find" type="search" placeholder="Search the backlog" aria-label="Search the backlog"></div><div id="found"></div>`;
+    byId("backlog").innerHTML = `<h1>Backlog</h1><p class="lead">Everything that is open, proposed or finished.${isLive ? " Change the category, priority or stage of an open item right here." : ""} Ask any agent to add something.</p><div class="tools"><div id="filter"></div><input class="field" id="find" type="search" placeholder="Search the backlog" aria-label="Search the backlog"></div><div id="found"></div>`;
     byId("find").oninput = e => { look.text = e.target.value; backlog(); };
   }
   byId("filter").innerHTML = segments([["all", "Open"], ["yes", "Needs your yes"], ["approved", "Approved"], ["busy", "In progress"], ["hold", "On hold"], ["closed", "Finished"]], look.status, "status");
@@ -249,7 +269,7 @@ function backlog() {
     return;
   }
   const hits = items.filter(some[look.status]).filter(i => has([i.id, i.summary, i.where, i.type, i.agent, i.to].join(" ")));
-  byId("found").innerHTML = card("Open items", `${hits.length} of ${items.length}`, hits.map(i => itemRow(i, waits(i) ? yes(i.id) : tagOf(i))).join("") || `<p class="none">${items.length ? "Nothing fits this filter." : "The backlog is empty."}</p>`);
+  byId("found").innerHTML = card("Open items", `${hits.length} of ${items.length}`, byPriority(hits).map(i => itemRow(i, waits(i) ? yes(i.id) : isLive ? "" : tagOf(i), picks(i))).join("") || `<p class="none">${items.length ? "Nothing fits this filter." : "The backlog is empty."}</p>`);
 }
 
 function knowledge() {
@@ -294,6 +314,35 @@ async function saveLimit(name) {
   drafts.add(name);
   if (await save(name, text ? `allow: ${text}` : "allow")) { drafts.delete(name); settings(); }
 }
+function asked({title, text, field, button}) {
+  const box = byId("ask");
+  box.innerHTML = `<form method="dialog"><h2 id="ask-title">${safe(title)}</h2><p>${safe(text)}</p>${field ? `<input class="field" id="ask-text" maxlength="200" placeholder="${safe(field)}" aria-label="${safe(field)}">` : ""}<div><button class="btn" type="button" id="ask-no">Cancel</button><button class="btn main" value="yes">${safe(button)}</button></div></form>`;
+  box.returnValue = "";
+  return new Promise(answer => {
+    byId("ask-no").onclick = () => box.close();
+    box.onclose = () => answer(box.returnValue === "yes" ? {reason: byId("ask-text")?.value.trim()} : null);
+    box.showModal();
+  });
+}
+async function change(choice) {
+  const {item: id, field} = choice.dataset, value = choice.value, item = data.backlog.items.find(i => i.id === id), byKey = choice.matches(":focus-visible");
+  const busy = field === "state" && item.agent && item.agent !== "owner" ? item.agent : "", body = {id, [field]: value};
+  const taking = busy ? `${busy} works on this now and loses its claim. Tell that agent to stop too.` : "";
+  const question = field !== "state" ? null
+    : value === "on hold" ? {title: `Put ${id} on hold?`, text: taking || "Agents leave it alone until you approve it again.", field: "Why? (may stay empty)", button: "Put on hold"}
+    : value === "done" || value === "dropped" ? {title: value === "done" ? `Close ${id} as finished?` : `Drop ${id}?`, text: `${item.summary.slice(0, 160)}. It moves to the finished items. ${taking}`, button: value === "done" ? "Close it" : "Drop it"}
+    : value === "in progress" ? {title: `Work on ${id} yourself?`, text: taking || "It is then yours, and agents leave it alone.", button: "I do it"}
+    : busy ? {title: `Take ${id} from ${busy}?`, text: taking, button: "Take it"} : null;
+  if (question) {
+    const said = await asked(question);
+    if (!said) return paint(true);
+    if (said.reason) body.reason = said.reason;
+  }
+  if (busy) body.take_over = true;
+  choice.disabled = true;
+  await act("/api/item", body, `${id}: ${spoken(field, value).toLowerCase()}`);
+  if (byKey) document.querySelector(`[data-item="${id}"][data-field="${field}"]`)?.focus();
+}
 const save = (name, value) => act("/api/setting", {name, value}, "Saved");
 document.addEventListener("click", event => {
   const b = event.target.closest("button");
@@ -316,7 +365,7 @@ document.addEventListener("click", event => {
   else if (d.savelimit) { saveLimit(d.savelimit); }
   else if (d.reset) { drafts.delete(d.reset); save(d.reset, entry(d.reset).default); }
 });
-document.addEventListener("change", event => { const name = event.target.dataset.number; if (name) save(name, Number(event.target.value)); });
+document.addEventListener("change", event => { if (event.target.dataset.item) return change(event.target); const name = event.target.dataset.number; if (name) save(name, Number(event.target.value)); });
 document.addEventListener("keydown", event => { if (event.key === "Enter" && event.target.dataset.limit) document.querySelector(`[data-savelimit="${event.target.dataset.limit}"]`).click(); });
 
 async function code() {
@@ -342,12 +391,13 @@ function frame() {
   byId("live-dot").className = `dot ${!isLive || lost ? "off" : ""}`;
   byId("live-text").textContent = !isLive ? "Saved copy" : lost ? "No contact" : "Live";
 }
-function editing() { const a = document.activeElement; return tab === "settings" && a && /INPUT|TEXTAREA/.test(a.tagName) || drafts.size > 0 && tab === "settings"; }
+function editing() { const a = document.activeElement; return byId("ask").open || !!a?.dataset?.item || tab === "settings" && a && /INPUT|TEXTAREA/.test(a.tagName) || drafts.size > 0 && tab === "settings"; }
 function paint(force) {
   const spot = document.activeElement?.dataset?.tab;
   frame();
   if (spot) document.querySelector(`[data-tab="${spot}"]`)?.focus();
-  if (force || !editing()) views[tab]();
+  stale = !force && editing();
+  if (!stale) views[tab]();
 }
 function show(id) {
   tab = views[id] ? id : "overview";
@@ -376,6 +426,7 @@ async function poll() {
     if (lost) { lost = false; banner(""); frame(); }
     if (fresh.stamp !== START.state.stamp) return location.reload();
     if (JSON.stringify(fresh) !== JSON.stringify(data)) { data = fresh; paint(false); }
+    else if (stale) paint(false);
   } catch { if (!lost) { lost = true; frame(); banner("No contact with the Brain, so this is the last known state. It comes back when an agent starts in this project."); } }
   setTimeout(poll, document.hidden && !lost ? 45000 : 5000);
 }

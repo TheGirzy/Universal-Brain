@@ -2,6 +2,11 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.10.0
+
+- The backlog in the Brain Hub can be changed by hand: category, priority and stage of each open item. A change reaches other computers at once. Work of an agent asks first. For agents: `brain.py change <id>`.
+- The backlog in the Hub is sorted by priority.
+
 ## 1.9.0
 
 - Pipelines: work that comes back becomes fixed steps with inputs and a check, in `Brain/pipelines/`. `brain.py pipeline` lists, runs, makes and checks them. `start` names one that fits, and an agent that writes the third script for the same work is stopped once. Setting `guards.pipelines`, on by default.

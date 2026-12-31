@@ -57,6 +57,48 @@ class Backlog(Project):
         self.assertIn(item, self.good("next", "--agent", "codex-2"))
         self.assertIn("Brain/skills/test-design/SKILL.md", self.good("start", item, "--agent", "codex-2"))
 
+    def test_the_owner_changes_type_priority_and_state(self):
+        item = self.add("Change me")
+        self.good("change", item, "--type", "feature", "--priority", "high")
+        self.assertRegex(self.text("Brain/BACKLOG.md"), rf"\| {item} \| feature \| high \| open \|")
+        self.good("change", item, "--state", "on hold", "--reason", "after | the summer")
+        self.assertIn("on hold (after \\| the summer)", self.text("Brain/BACKLOG.md"))
+        self.good("change", item, "--state", "approved")
+        self.assertRegex(self.text("Brain/BACKLOG.md"), rf"\| {item} \| feature \| high \| approved \(\d{{4}}-")
+        for wrong in ((), ("--type", "nonsense"), ("--priority", "urgent"), ("--state", "perhaps")):
+            self.bad("change", item, *wrong)
+        self.assertIn("B999", self.bad("change", "B999", "--priority", "low"))
+        self.good("check")
+
+    def test_work_of_an_agent_keeps_its_claim_until_the_owner_takes_it(self):
+        item = self.add("Busy", "--approved")
+        self.good("start", item, "--agent", "codex", "--files", "src/a.py")
+        self.good("change", item, "--priority", "high", "--type", "cleanup")
+        self.assertIn("codex", self.good("active"))
+        for state in ("on hold", "in progress", "done"):
+            self.assertIn("codex", self.bad("change", item, "--state", state))
+        self.good("change", item, "--state", "open", "--take-over")
+        self.assertIn("Nobody", self.good("active"))
+        self.good("start", item, "--agent", "codex", "--files", "src/a.py", "--approved")
+        self.good("change", item, "--state", "in progress", "--take-over")
+        self.assertRegex(self.good("active"), "owner.*no files claimed")
+        self.good("change", item, "--state", "approved")
+        self.good("check")
+
+    def test_the_owner_closes_an_item(self):
+        one, two, three = self.add("Ready", "--done-when", "it is seen"), self.add("Not wanted"), self.add("Later", "--approved")
+        self.good("assign", three, "--after", one)
+        self.assertIn(one, self.bad("change", three, "--state", "in progress", "--type", "bug"))
+        self.assertNotIn("in progress (B", self.text("Brain/BACKLOG.md"))
+        self.good("change", one, "--state", "done")
+        self.good("start", two, "--agent", "codex", "--approved")
+        self.good("change", two, "--state", "dropped", "--take-over")
+        self.assertRegex(self.text("Brain/BACKLOG-DONE.md"), rf"\| {one} \| \w+ \| done \|.*Ready")
+        self.assertRegex(self.text("Brain/BACKLOG-DONE.md"), rf"\| {two} \| \w+ \| dropped \|.*Not wanted")
+        self.assertEqual(self.text("Brain/BACKLOG-DONE.md").count("the owner closed it"), 1)
+        self.assertIn("Nobody", self.good("active"))
+        self.good("check")
+
     def test_stop_gives_back_and_take_over_needs_the_owner(self):
         item = self.add("Odd | text", "--approved")
         self.good("start", item, "--agent", "a", "--files", "src")

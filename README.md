@@ -74,7 +74,7 @@ One page per project, for people:
 | Page | Shows |
 |---|---|
 | Overview | Who works on what, what needs your yes (approve with one click), what is ready and just finished, and the version of the Brain |
-| Backlog | Everything that is open or finished, with a search |
+| Backlog | Everything that is open or finished, with a search. Change the category, priority and stage of an item with one click |
 | Code map | The parts of your code and what uses what |
 | Knowledge | Lessons, your decisions, skills, roles, pipelines, and the models that worked here |
 | Settings | Every switch with its reason |

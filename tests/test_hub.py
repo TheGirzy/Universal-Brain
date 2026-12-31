@@ -67,6 +67,40 @@ class Page(Project):
             self.assertEqual(self.ask("/api/approve", {"ids": ids})[0], 400)
         self.assertIn("src/a.py", self.ask("/api/code")[1])
 
+    def test_the_owner_changes_an_item(self):
+        item = self.add("Change me")
+
+        def now():
+            return next(i for i in json.loads(self.ask("/api/state")[1])["backlog"]["items"] if i["id"] == item)
+
+        for name, value in (("type", "feature"), ("priority", "high"), ("state", "approved"), ("state", "waits for owner"), ("state", "in progress"), ("state", "open")):
+            code, text = self.ask("/api/item", {"id": item, name: value, "take_over": now()["agent"] == "owner"})
+            self.assertEqual(code, 200, text)
+            self.assertEqual(now()["status" if name == "state" else name], value)
+        self.assertEqual(self.ask("/api/item", {"id": item, "state": "on hold", "reason": "--take-over\nlater (maybe)"})[0], 200)
+        self.assertEqual((now()["status"], now()["reason"]), ("on hold", "--take-over later (maybe)"))
+        before = self.text("Brain/BACKLOG.md")
+        for wrong in ({"id": item}, {"id": "--help", "type": "bug"}, {"id": None, "type": "bug"}, {"id": item, "type": "x"}, {"id": item, "priority": ["high"]}, {"id": item, "state": "in progress (a, b, 2027-01-01 10:00)"}, {"id": item, "state": "on hold", "reason": 5}):
+            code, text = self.ask("/api/item", wrong)
+            self.assertEqual(code, 400, wrong)
+            self.assertIn("error", text)
+        self.assertEqual(self.text("Brain/BACKLOG.md"), before)
+        self.assertEqual(self.ask("/api/item", {"id": item, "type": "bug"}, key="")[0], 403)
+        self.good("start", item, "--agent", "codex", "--approved")
+        code, text = self.ask("/api/item", {"id": item, "state": "approved"})
+        self.assertEqual(code, 400)
+        self.assertIn("codex", text)
+        self.assertEqual(self.ask("/api/item", {"id": item, "state": "done", "take_over": True})[0], 200)
+        state = json.loads(self.ask("/api/state")[1])["backlog"]
+        self.assertEqual((state["items"], state["closed"][0]["id"], state["closed"][0]["type"]), ([], item, "feature"))
+        self.good("check")
+
+    def test_work_that_the_owner_takes_belongs_to_no_session(self):
+        item = self.add("Mine")
+        with mock.patch.dict(hub.os.environ, {"CLAUDE_CODE_SESSION_ID": "of-an-agent"}):
+            hub.change(self.root, {"id": item, "state": "in progress"})
+        self.assertIsNone(json.loads(self.text("Brain/.state/claims.json"))["claims"][item]["session"])
+
     def test_each_project_has_its_own_page_also_a_copied_one(self):
         other = self.base / "other project"
         shutil.copytree(self.root, other)

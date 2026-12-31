@@ -26,7 +26,7 @@ import share
 import pipelines
 import skills
 import updater
-from backlog import BY, CELLS, DONE, DONE_WHEN, OPEN, STATUS, SUMMARY, TAKEN, WHERE, Backlog, assigned, awaited, bare, rows
+from backlog import BY, CELLS, CHOICES, DONE, DONE_WHEN, OPEN, PRIORITIES, STATUS, SUMMARY, TAKEN, TYPES, WHERE, Backlog, assigned, awaited, bare, rows
 from common import ROOT, config, locked, main_root, read_json, state_dir, write
 
 PAGE = "Brain/Hub.html"
@@ -162,7 +162,8 @@ def table(root, name, size):
 def item(row):
     taken, (name, needed) = TAKEN.fullmatch(row[STATUS]), assigned(row)
     done_when = [c for found in DONE_WHEN.findall(row[SUMMARY]) for c in found.split("; ")]
-    return {"id": row[0], "type": row[1], "priority": row[2], "status": "in progress" if taken else row[STATUS].split(" (")[0], "agent": taken[2] if taken else "",
+    held = re.fullmatch(r"on hold \((.+)\)", row[STATUS])
+    return {"id": row[0], "type": row[1], "priority": row[2], "status": "in progress" if taken else row[STATUS].split(" (")[0], "agent": taken[2] if taken else "", "reason": plain(held[1]) if held else "",
             "since": taken[3] if taken else "", "summary": plain(bare(row[SUMMARY])), "where": plain(row[WHERE]), "to": name, "skills": needed,
             "after": awaited(row[SUMMARY]), "done_when": done_when, "added": row[7], "by": row[BY]}
 
@@ -179,7 +180,7 @@ def backlog_facts(root):
     opened = [item(r) for r in rows(log.read(OPEN)) if len(r) == CELLS]
     closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4])} for r in rows(log.read(DONE)) if len(r) == 6]
     closed.sort(key=lambda r: r["date"], reverse=True)
-    return {"active": active, "items": opened, "closed": closed[:100], "closed_total": len(closed)}
+    return {"choices": {"type": TYPES, "priority": PRIORITIES, "state": CHOICES}, "active": active, "items": opened, "closed": closed[:100], "closed_total": len(closed)}
 
 
 def knowledge(root):
@@ -212,7 +213,7 @@ def state(root):
     return {"name": main_root(root).resolve().name, "version": part(lambda: updater.short(manifest.get("version")), "") or "development", "packs": manifest.get("packs", []),
             "update": {**{k: update.get(k) for k in ("status", "version", "was", "checked", "at", "text", "news", "joining")}, "said": updater.described(update)},
             "live": {"on": bool(live.where), "problem": part(live.problem, "")},
-            "backlog": part(lambda: backlog_facts(root), {"active": [], "items": [], "closed": [], "closed_total": 0}),
+            "backlog": part(lambda: backlog_facts(root), {"choices": {}, "active": [], "items": [], "closed": [], "closed_total": 0}),
             "knowledge": part(lambda: knowledge(root), {"lessons": [], "decisions": [], "skills": [], "roles": [], "pipelines": [], "models": []}),
             "runs": part(lambda: runs(root), []), "settings": options.listed(root), "stamp": stamp(root)}
 
@@ -227,13 +228,25 @@ def snapshot(root):
         write(root / PAGE, page(state(root), address(root)))
 
 
+def by_owner(root, *args):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+    done = subprocess.run([sys.executable, tool(root), *args], cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace")
+    if done.returncode:
+        raise ValueError(done.stderr.strip().split("error: ")[-1] or "not changed")
+    return done.stdout.strip()
+
+
+def change(root, given):
+    ident, wanted = given.get("id"), {name: given[name] for name in ("type", "priority", "state", "reason") if given.get(name) is not None}
+    if not isinstance(ident, str) or not re.fullmatch(r"B\d+", ident) or not all(isinstance(v, str) and len(v) <= 300 for v in wanted.values()):
+        raise ValueError("name the item and what changes")
+    return by_owner(root, "change", ident, *(f"--{name}={value}" for name, value in wanted.items()), *(["--take-over"] if given.get("take_over") is True else []))
+
+
 def approve(root, ids):
     if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and re.fullmatch(r"B\d+", i) for i in ids):
         raise ValueError("name the items to approve")
-    done = subprocess.run([sys.executable, tool(root), "approve", *ids], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace")
-    if done.returncode:
-        raise ValueError(done.stderr.strip() or "not approved")
-    return done.stdout.strip()
+    return by_owner(root, "approve", *ids)
 
 
 def update_now(root):
@@ -342,6 +355,8 @@ class Answer(BaseHTTPRequestHandler):
                 return "Saved"
             if self.path == "/api/approve":
                 return approve(root, given.get("ids"))
+            if self.path == "/api/item":
+                return change(root, given)
             if self.path == "/api/update":
                 return update_now(root)
         return None
