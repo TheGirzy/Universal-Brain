@@ -5,7 +5,7 @@ Only open items. Finished ones are in [BACKLOG-DONE.md](BACKLOG-DONE.md). Use th
 | When | Command |
 |---|---|
 | What can I take? | `next --agent <you>` |
-| Something new | `add --type bug --priority low --summary '...' --where '...' --by <you>`, with `--approved` when the owner asked for it |
+| Something new | `add --type bug --priority low --summary '...' --where '...' --by <you>`, with `--approved` when the owner asked for it. People can add it in the Hub |
 | The owner says yes | `approve <id>` |
 | The owner wants another type, priority or state | `change <id> --type bug --priority high --state 'on hold' --reason '...'`; people do it in the Hub |
 | It can only start after others | `add ... --after B012`, or `assign <id> --after B012 B013`; `--after none` ends it |

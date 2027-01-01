@@ -38,6 +38,7 @@ SNAPSHOT = 600
 START_WAIT = 20
 CONTACT = 65
 RECENT = 1000
+LONGEST = 4000
 
 
 def quiet(env=os.environ):
@@ -244,6 +245,18 @@ def change(root, given):
     return by_owner(root, "change", ident, *(f"--{name}={value}" for name, value in wanted.items()), *(["--take-over"] if given.get("take_over") is True else []))
 
 
+def add(root, given):
+    new = {name: given.get(name) or "" for name in ("summary", "type", "priority", "where", "done_when")}
+    if not all(isinstance(v, str) and len(v) <= LONGEST for v in new.values()):
+        raise ValueError(f"each field is a text of at most {LONGEST} signs")
+    if not new["summary"].strip():
+        raise ValueError("say what has to happen")
+    wanted = [f"--done-when={text.strip()}" for text in new["done_when"].splitlines() if text.strip()]
+    made, *alike = by_owner(root, "add", f"--summary={new['summary']}", f"--type={new['type']}", f"--priority={new['priority']}", f"--where={new['where'].strip() or 'not said'}",
+                            "--by=owner", *wanted, *(["--approved"] if given.get("approved") is True else [])).splitlines()
+    return "\n".join([made, *(plain(text.split(". When it is the same")[0]) for text in alike if text.startswith("Looks like"))])
+
+
 def approve(root, ids):
     if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and re.fullmatch(r"B\d+", i) for i in ids):
         raise ValueError("name the items to approve")
@@ -358,6 +371,8 @@ class Answer(BaseHTTPRequestHandler):
                 return approve(root, given.get("ids"))
             if self.path == "/api/item":
                 return change(root, given)
+            if self.path == "/api/add":
+                return add(root, given)
             if self.path == "/api/update":
                 return update_now(root)
         return None

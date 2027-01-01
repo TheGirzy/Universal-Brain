@@ -2,6 +2,10 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.12.0
+
+- The Backlog page of the Brain Hub has a button "New item": add work by hand, with category, priority, place and when it is finished. It warns when an open item looks the same.
+
 ## 1.11.0
 
 - The backlog in the Brain Hub has buttons per category (bug, feature, ...), which work together with the stage and the search. Each button shows how many items it has.

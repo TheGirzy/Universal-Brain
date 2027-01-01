@@ -95,6 +95,26 @@ class Page(Project):
         self.assertEqual((state["items"], state["closed"][0]["id"], state["closed"][0]["type"]), ([], item, "feature"))
         self.good("check")
 
+    def test_the_owner_adds_an_item(self):
+        new = {"summary": "--state=x The save | button\nis broken", "type": "bug", "priority": "high", "where": "", "done_when": "It saves\n\nA test shows it", "approved": True}
+        code, text = self.ask("/api/add", new)
+        self.assertEqual(code, 200, text)
+        made = json.loads(text)["state"]["backlog"]["items"][0]
+        self.assertEqual({k: made[k] for k in ("type", "priority", "status", "summary", "by", "to", "done_when")},
+                         {"type": "bug", "priority": "high", "status": "approved", "summary": "--state=x The save | button is broken", "by": "owner", "to": "anyone", "done_when": ["It saves", "A test shows it"]})
+        code, text = self.ask("/api/add", {"summary": "The save button is broken again", "type": "bug", "priority": "low", "where": "src/a.py", "approved": False})
+        self.assertIn(f"Looks like {made['id']}", json.loads(text)["said"])
+        self.assertNotIn("--result", json.loads(text)["said"])
+        self.assertEqual([i["status"] for i in json.loads(text)["state"]["backlog"]["items"]], ["approved", "open"])
+        before = self.text("Brain/BACKLOG.md")
+        for wrong in ({}, {**new, "summary": " \n"}, {**new, "summary": 5}, {**new, "type": "x"}, {**new, "priority": None}, {**new, "summary": "x" * 5000}, {**new, "where": ["a"]}):
+            code, text = self.ask("/api/add", wrong)
+            self.assertEqual(code, 400, str(wrong)[:80])
+            self.assertIn("error", text)
+        self.assertEqual(self.ask("/api/add", new, key="")[0], 403)
+        self.assertEqual(self.text("Brain/BACKLOG.md"), before)
+        self.good("check")
+
     def test_the_page_can_count_all_finished_items_per_category(self):
         done = self.text("Brain/BACKLOG-DONE.md").rstrip("\n")
         self.put("Brain/BACKLOG-DONE.md", done + "\n" + "".join(f"| B{n:03d} | {'bug' if n % 2 else 'feature'} | done | 2027-01-01 10:00 | Item {n} | x |\n" for n in range(1, 251)))
