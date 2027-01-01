@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 
+import activity
 import autonomy
 import code_map
 import env_log
@@ -26,7 +27,7 @@ import share
 import pipelines
 import skills
 import updater
-from backlog import BY, CELLS, CHOICES, DONE, DONE_WHEN, OPEN, PRIORITIES, STATUS, SUMMARY, TAKEN, TYPES, WHERE, Backlog, assigned, awaited, bare, rows
+from backlog import BY, CELLS, CHOICES, DONE, DONE_WHEN, OPEN, PRIORITIES, STATUS, SUMMARY, TAKEN, TYPES, WHERE, Backlog, assigned, awaited, bare, covers, rows
 from common import ROOT, config, locked, main_root, read_json, state_dir, write
 
 PAGE = "Brain/Hub.html"
@@ -39,6 +40,8 @@ START_WAIT = 20
 CONTACT = 65
 RECENT = 1000
 LONGEST = 4000
+SCRIPTS = ("code_map.js", "app.js", "board.js", "agents.js", "pages.js", "start.js")
+PAGE_PARTS = ("hub.html", "hub_page/style.css", *(f"hub_page/{name}" for name in SCRIPTS))
 
 
 def quiet(env=os.environ):
@@ -89,7 +92,7 @@ def remember(root, **more):
 
 def stamp(root):
     tools = Path(root) / "Brain/tools"
-    parts = [p.read_bytes() for p in sorted(tools.glob("*.py")) + [tools / "hub.html"]]
+    parts = [p.read_bytes() for p in [*sorted(tools.glob("*.py")), *(tools / name for name in PAGE_PARTS)]]
     return hashlib.sha256(b"".join(parts)).hexdigest()[:12]
 
 
@@ -165,7 +168,8 @@ def item(row):
     taken, (name, needed) = TAKEN.fullmatch(row[STATUS]), assigned(row)
     done_when = [c for found in DONE_WHEN.findall(row[SUMMARY]) for c in found.split("; ")]
     held = re.fullmatch(r"on hold \((.+)\)", row[STATUS])
-    return {"id": row[0], "type": row[1], "priority": row[2], "status": "in progress" if taken else row[STATUS].split(" (")[0], "agent": taken[2] if taken else "", "reason": plain(held[1]) if held else "",
+    text, *stops = re.split(r" \*\*Stopped (?=\d)", bare(row[SUMMARY]))
+    return {"id": row[0], "text": plain(text), "stops": [plain(s) for s in stops], "type": row[1], "priority": row[2], "status": "in progress" if taken else row[STATUS].split(" (")[0], "agent": taken[2] if taken else "", "reason": plain(held[1]) if held else "",
             "since": taken[3] if taken else "", "summary": plain(bare(row[SUMMARY])), "where": plain(row[WHERE]), "to": name, "skills": needed,
             "after": awaited(row[SUMMARY]), "done_when": done_when, "added": row[7], "by": row[BY]}
 
@@ -179,10 +183,18 @@ def backlog_facts(root):
     here = share.computer(root) if share.remote(root) else ""
     log.here = here
     active = [{"id": i, "agent": c["agent"], "since": c["since"], "sign": f"{c['sign']:%Y-%m-%d %H:%M}", "files": c["files"][:12], "away": bool(log.away(c))} for i, c in log.active().items()]
-    opened = [item(r) for r in rows(log.read(OPEN)) if len(r) == CELLS]
-    closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4])} for r in rows(log.read(DONE)) if len(r) == 6]
+    memory = log.memory()
+    opened = [item(r) for r in sorted((r for r in rows(log.read(OPEN)) if len(r) == CELLS), key=lambda r: log.turn(r, memory))]
+    closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4]), "reason": plain(r[5])} for r in rows(log.read(DONE)) if len(r) == 6]
     closed.sort(key=lambda r: r["date"], reverse=True)
     return {"choices": {"type": TYPES, "priority": PRIORITIES, "state": CHOICES}, "active": active, "items": opened, "closed": closed[:RECENT], "closed_total": len(closed)}
+
+
+def agents_now(root, watch):
+    log = Backlog(root)
+    log.here = share.computer(root) if share.remote(root) else ""
+    claims = {i: {"agent": c["agent"], "session": c.get("session"), "files": c["files"], "since": c["since"], "sign": c["sign"].timestamp(), "away": bool(log.away(c))} for i, c in log.active().items()}
+    return watch.look(claims, lambda client, session: f"{client or 'agent'}-{session.removeprefix('agent:')[:6]}", covers)
 
 
 def knowledge(root):
@@ -220,9 +232,10 @@ def state(root):
             "runs": part(lambda: runs(root), []), "settings": options.listed(root), "stamp": stamp(root)}
 
 
-def page(data, live="", key=""):
-    inline = json.dumps({"state": data, "live": live, "key": key}, ensure_ascii=False).replace("<", "\\u003c")
-    return (HERE / "hub.html").read_text(encoding="utf-8").replace("__DATA__", inline)
+def page(data, live="", key="", agents=None):
+    inline = json.dumps({"state": data, "live": live, "key": key, "agents": agents or {"agents": [], "feed": [], "on": True}}, ensure_ascii=False).replace("<", "\\u003c")
+    shell, style, *scripts = ((HERE / name).read_text(encoding="utf-8") for name in PAGE_PARTS)
+    return shell.replace("__STYLE__", style).replace("__SCRIPT__", "\n".join(scripts)).replace("__DATA__", inline)
 
 
 def snapshot(root):
@@ -239,10 +252,14 @@ def by_owner(root, *args):
 
 
 def change(root, given):
-    ident, wanted = given.get("id"), {name: given[name] for name in ("type", "priority", "state", "reason") if given.get(name) is not None}
-    if not isinstance(ident, str) or not re.fullmatch(r"B\d+", ident) or not all(isinstance(v, str) and len(v) <= 300 for v in wanted.values()):
+    ident, wanted = given.get("id"), {name: given[name] for name in ("type", "priority", "state", "reason", "summary", "where", "to", "above", "below") if given.get(name) is not None}
+    if not isinstance(ident, str) or not re.fullmatch(r"B\d+", ident) or not all(isinstance(v, str) and len(v) <= (LONGEST if name in ("summary", "where") else 300) for name, v in wanted.items()):
         raise ValueError("name the item and what changes")
-    return by_owner(root, "change", ident, *(f"--{name}={value}" for name, value in wanted.items()), *(["--take-over"] if given.get("take_over") is True else []))
+    points = given.get("done_when")
+    if points is not None and not (isinstance(points, str) and len(points) <= LONGEST):
+        raise ValueError(f"each field is a text of at most {LONGEST} signs")
+    wanted = [f"--{name}={value}" for name, value in wanted.items()] + ([f"--done-when={text.strip()}" for text in points.splitlines() or [""]] if points is not None else [])
+    return by_owner(root, "change", ident, *wanted, *(["--take-over"] if given.get("take_over") is True else []))
 
 
 def add(root, given):
@@ -255,6 +272,14 @@ def add(root, given):
     made, *alike = by_owner(root, "add", f"--summary={new['summary']}", f"--type={new['type']}", f"--priority={new['priority']}", f"--where={new['where'].strip() or 'not said'}",
                             "--by=owner", *wanted, *(["--approved"] if given.get("approved") is True else [])).splitlines()
     return "\n".join([made, *(plain(text.split(". When it is the same")[0]) for text in alike if text.startswith("Looks like"))])
+
+
+def again(root, ident):
+    old = next((r for r in rows(Backlog(root).read(DONE)) if len(r) == 6 and r[0] == ident), None)
+    if not old:
+        raise ValueError(f"{ident} is not a finished item")
+    text = plain(old[4]).split(" Checked: ")[0]
+    return by_owner(root, "add", f"--summary={text} (again, was {ident})", f"--type={old[1] if old[1] in TYPES else 'check'}", "--priority=medium", "--where=not said", "--by=owner", "--approved").splitlines()[0]
 
 
 def approve(root, ids):
@@ -281,7 +306,7 @@ class Server(ThreadingHTTPServer):
         self.root, self.key, self.stamp = root, facts(root).get("key") or secrets.token_urlsafe(24), stamp(root)
         self.seen, self.used, self.refreshed = 0.0, time.time(), 0.0
         self.names = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
-        self.work = threading.Lock()
+        self.work, self.watch = threading.Lock(), activity.Watch(root)
 
 
 class Answer(BaseHTTPRequestHandler):
@@ -313,6 +338,9 @@ class Answer(BaseHTTPRequestHandler):
         if facts(self.server.root).get("left"):
             remember(self.server.root, left=False)
 
+    def agents(self):
+        return agents_now(self.server.root, self.server.watch)
+
     def read(self):
         path, _, query = self.path.partition("?")
         if path == "/":
@@ -321,7 +349,7 @@ class Answer(BaseHTTPRequestHandler):
                 return self.send(403, "Open Brain/Hub.html in the project to come here.".encode(), "text/plain; charset=utf-8")
             self.server.used = time.time()
             self.came()
-            return self.send(200, page(state(self.server.root), key=self.server.key).encode("utf-8"), "text/html; charset=utf-8")
+            return self.send(200, page(state(self.server.root), key=self.server.key, agents=part(self.agents, {})).encode("utf-8"), "text/html; charset=utf-8")
         if not self.allowed(self.headers.get("X-Hub-Key")):
             return self.send(403, {"error": "no access"})
         self.server.used = time.time()
@@ -330,6 +358,11 @@ class Answer(BaseHTTPRequestHandler):
         if path == "/api/state":
             self.came()
             return self.send(200, state(self.server.root))
+        if path == "/api/agents":
+            self.came()
+            return self.send(200, part(self.agents, {}))
+        if path.startswith("/api/history/"):
+            return self.send(200, {"events": activity.history(self.server.root, path.rsplit("/", 1)[1])})
         if path == "/api/code":
             with self.server.work:
                 return self.send(200, code_map.Map(self.server.root).data())
@@ -371,6 +404,8 @@ class Answer(BaseHTTPRequestHandler):
                 return approve(root, given.get("ids"))
             if self.path == "/api/item":
                 return change(root, given)
+            if self.path == "/api/again":
+                return again(root, given.get("id"))
             if self.path == "/api/add":
                 return add(root, given)
             if self.path == "/api/update":

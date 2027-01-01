@@ -45,6 +45,19 @@ class TwoComputers(Project):
         self.assertIn("refs/brain/live", self.git("ls-remote", "origin"))
         self.assertEqual(self.git("ls-remote", "--heads", "origin").count("\n"), 1)
 
+    def test_the_order_and_a_new_text_reach_the_other_computer(self):
+        one, two, three = (self.add(name, "--approved") for name in ("One", "Two", "Three"))
+        self.good("change", three, "--above", one)
+        self.good("live", root=self.other)
+        self.assertIn(three, self.good("next", "--agent", "b", root=self.other))
+        self.good("change", two, "--above", three, root=self.other)
+        self.good("live")
+        self.assertIn(two, self.good("next", "--agent", "a"))
+        self.good("change", two, "--summary", "Another text", "--where", "src/b.py")
+        self.good("live", root=self.other)
+        self.assertIn("Another text", "".join(self.rows(self.other)))
+        self.assertEqual(self.rows(), self.rows(self.other))
+
     def test_a_change_of_the_owner_reaches_the_other_computer_also_back_and_forth(self):
         item = self.add("Shared", "--approved")
         self.git("add", "-A")

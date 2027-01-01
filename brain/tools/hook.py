@@ -4,6 +4,7 @@ import re
 import sys
 from datetime import datetime
 
+import activity
 import autonomy
 import brain_sync
 import chat_images
@@ -141,6 +142,8 @@ def handle(payload, client="claude", root=ROOT):
         with locked(state) as held:
             reason = Backlog(root, session=session).remind() if held else None
         return {"decision": "block", "reason": reason} if reason else None
+    if event in activity.SILENT:
+        return None
     parts = []
     if event == "SessionStart":
         again = payload.get("source") in ("resume", "compact")
@@ -167,7 +170,9 @@ def handle(payload, client="claude", root=ROOT):
 def main():
     utf8()
     try:
-        out = handle(json.load(sys.stdin), sys.argv[1] if len(sys.argv) > 1 else "claude")
+        payload, client = json.load(sys.stdin), sys.argv[1] if len(sys.argv) > 1 else "claude"
+        activity.hook(ROOT, client, payload)
+        out = handle(payload, client)
         if out:
             print(json.dumps(out))
     except Exception as error:

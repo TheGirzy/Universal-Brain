@@ -73,13 +73,16 @@ One page per project, for people:
 
 | Page | Shows |
 |---|---|
-| Overview | Who works on what, what needs your yes (approve with one click), what is ready and just finished, and the version of the Brain |
-| Backlog | Add an item yourself with "New item". Everything that is open or finished, with a search and buttons per stage and category that show how many items each has. Change the category, priority and stage of an item with one click |
+| Home | What needs you, which agents work, what is ready and what was finished per day |
+| Board | The backlog as a board: needs your yes, approved, in progress, on hold, finished. Drag a card to another column, or up and down to set the order in which agents take it. Click a card to change its text, priority, category or finish line. Filter per category with counts, or switch to a list |
+| Agents | Each agent of any company: its model, its item, what it does right now, its last steps and message, and whether it waits for you |
 | Code map | The parts of your code and what uses what |
 | Knowledge | Lessons, your decisions, skills, roles, pipelines, and the models that worked here |
 | Settings | Every switch with its reason |
 
-**Where to find it:** open `Brain/Hub.html` in your project, or run `python Brain/tools/brain.py hub`. It opens by itself once a day; many agents share one page. Switch that off under Settings, "Open this page by itself".
+**Where to find it:** open `Brain/Hub.html` in your project, or run `python Brain/tools/brain.py hub`. It opens by itself once a day; many agents share one page. Switch that off under Settings, "Open this page by itself". The page is dark; switch to light at the bottom left. `Ctrl K` finds items, agents and settings, `N` adds an item, and with the keyboard `Space` picks a card up.
+
+**How it follows agents, for zero tokens:** the client (Claude Code, Codex) reports each step to a small log on your computer, and the page reads that log and the chat file. No agent reads or writes anything for it. Clients without hooks, such as Gemini and Cursor, show their backlog commands, their claims and the last file that changed in those claims. Agents on another computer show their claims only. In Codex, trust the new hooks once with `/hooks`. Switch: `track_agents`.
 
 The page runs only on your computer: a small program listens on 127.0.0.1, asks for a key that is made on your computer, and stops after six hours without use. Without that program `Brain/Hub.html` shows the last saved state.
 

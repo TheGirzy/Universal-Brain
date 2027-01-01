@@ -122,6 +122,44 @@ class Page(Project):
         self.assertEqual((state["closed_total"], sum(c["type"] == "bug" for c in state["closed"])), (250, 125))
         self.assertLess({"bug", "feature"}, set(state["choices"]["type"]))
 
+    def test_the_owner_edits_orders_and_reopens_items(self):
+        one, two, three = (self.add(name, "--approved") for name in ("One", "Two", "Three"))
+
+        def order():
+            return [i["id"] for i in json.loads(self.ask("/api/state")[1])["backlog"]["items"]]
+
+        self.assertEqual(order(), [one, two, three])
+        self.assertEqual(self.ask("/api/item", {"id": three, "above": one})[0], 200)
+        self.assertEqual(order(), [three, one, two])
+        self.assertEqual(self.ask("/api/item", {"id": three, "below": one})[0], 200)
+        self.assertEqual(order(), [one, three, two])
+        self.assertIn(one, self.good("next", "--agent", "a"))
+        text = "A new | text <b>\nsecond line"
+        self.assertEqual(self.ask("/api/item", {"id": one, "summary": text, "where": "src/a.py", "done_when": "It works\n\nA test passes", "to": "codex"})[0], 200)
+        item = next(i for i in json.loads(self.ask("/api/state")[1])["backlog"]["items"] if i["id"] == one)
+        self.assertEqual((item["text"], item["where"], item["done_when"], item["to"]), ("A new | text <b> second line", "src/a.py", ["It works", "A test passes"], "codex"))
+        self.assertEqual(self.ask("/api/item", {"id": one, "done_when": ""})[0], 200)
+        item = next(i for i in json.loads(self.ask("/api/state")[1])["backlog"]["items"] if i["id"] == one)
+        self.assertEqual((item["text"], item["done_when"]), ("A new | text <b> second line", []))
+        for wrong in ({"id": one, "summary": ""}, {"id": one, "above": "B999"}, {"id": one, "done_when": ["x"]}, {"id": one, "above": one}):
+            self.assertEqual(self.ask("/api/item", wrong)[0], 400, wrong)
+        self.assertEqual(self.ask("/api/item", {"id": two, "state": "done"})[0], 200)
+        code, answer = self.ask("/api/again", {"id": two})
+        self.assertEqual(code, 200)
+        self.assertIn(f"Two (again, was {two})", answer)
+        self.assertEqual(self.ask("/api/again", {"id": three})[0], 400)
+        self.assertEqual([e["k"] for e in json.loads(self.ask(f"/api/history/{two}")[1])["events"]], ["change", "add"])
+        self.assertEqual({e["x"] for e in json.loads(self.ask(f"/api/history/{three}")[1])["events"] if e["k"] == "change"}, {"the order"})
+
+    def test_the_page_shows_the_agents(self):
+        self.assertEqual(json.loads(self.ask("/api/agents")[1])["agents"], [])
+        item = self.add("Shown", "--approved")
+        self.good("start", item, "--agent", "gemini-docs", "--files", "src/a.py")
+        seen = json.loads(self.ask("/api/agents")[1])["agents"]
+        self.assertEqual([(a["name"], a["company"], a["state"], a["items"]) for a in seen], [("gemini-docs", "Google", "working", [item])])
+        self.assertEqual(self.ask("/api/agents", key="")[0], 403)
+        self.assertIn(item, [e.get("i") for e in json.loads(self.ask("/api/agents")[1])["feed"]])
+
     def test_work_that_the_owner_takes_belongs_to_no_session(self):
         item = self.add("Mine")
         with mock.patch.dict(hub.os.environ, {"CLAUDE_CODE_SESSION_ID": "of-an-agent"}):

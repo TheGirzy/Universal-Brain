@@ -62,6 +62,68 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/Brain/tools/hook.py\" codex",
+            "commandWindows": "python Brain/tools/hook.py codex",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

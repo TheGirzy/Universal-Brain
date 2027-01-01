@@ -2,6 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import activity
 import affected
 import autonomy
 import backlog
@@ -39,6 +40,7 @@ def hello(a):
         versions[env_log.MODEL if client.lower().startswith("claude") else f"{client} model"] = a.model
     if a.version:
         versions[client] = a.version
+    activity.hello(ROOT, a.agent, client, a.model, a.session)
     hub.in_background()
     print(session.welcome(ROOT, a.agent, a.session, client, versions))
     print()

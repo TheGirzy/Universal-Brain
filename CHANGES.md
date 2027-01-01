@@ -2,6 +2,14 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.13.0
+
+- The Brain Hub has a new design, dark by default, with a switch to light.
+- The backlog is a board. Drag cards between the stages and into the order in which agents take them, with Undo. It also works by touch and by keyboard. Click a card to change its text, place, finish line, category, priority, stage or agent, and to see its history. Add an item right in a column. The list is still there.
+- A new page Agents shows each agent of any company: its model, its item, what it does now, its last steps and whether it needs you. It can give a notice on your computer. This costs no tokens. Switch: `track_agents`. In Codex, trust the new hooks once with `/hooks`.
+- `Ctrl K` searches items, agents, settings, skills and lessons. Settings and Knowledge have a search. A finished item can be opened again as a new one.
+- `brain.py change` also takes `--summary`, `--where`, `--done-when`, `--to`, `--above` and `--below`. The order reaches your other computers.
+
 ## 1.12.0
 
 - The Backlog page of the Brain Hub has a button "New item": add work by hand, with category, priority, place and when it is finished. It warns when an open item looks the same.

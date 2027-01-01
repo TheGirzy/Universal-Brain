@@ -38,6 +38,7 @@ GROUPS = [
         ("best_practices_days", "number", 30, "Look for best practices every … days", "Puts a short search on the backlog. 0 switches it off."),
     ]),
     ("This page", [
+        ("track_agents", "switch", True, "Show what agents do", "Keeps a short log on this computer, outside Git: which agent reads, edits or runs what. Agents never read it, so it costs no tokens."),
         ("open_hub", "switch", True, "Open this page by itself", "At most once a day, and only when it is not open yet. When off, open Brain/Hub.html yourself."),
         ("save_images", "switch", False, "Save chat pictures", "Keeps the pictures of Claude Code chats in ChatImages, outside Git. They take room and can be private."),
     ]),

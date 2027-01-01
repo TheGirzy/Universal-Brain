@@ -112,7 +112,7 @@ def told(root, *args, **more):
 
 
 def empty():
-    return {"rows": {}, "closed": {}, "claims": {}, "last": 0, "past": {}, "born": ""}
+    return {"rows": {}, "closed": {}, "claims": {}, "last": 0, "past": {}, "born": "", "order": []}
 
 
 def texts(value, size=None):
@@ -121,7 +121,7 @@ def texts(value, size=None):
 
 def sound(state):
     return (isinstance(state, dict) and all(isinstance(state.get(k, {}), dict) for k in ("rows", "closed", "claims", "past")) and isinstance(state.get("last", 0), int)
-            and isinstance(state.get("born", ""), str)
+            and isinstance(state.get("born", ""), str) and texts(state.get("order", []))
             and all(re.fullmatch(r"B\d+", i) for k in ("rows", "closed", "claims") for i in state.get(k, {}))
             and all(texts(row, CELLS) for row in state.get("rows", {}).values())
             and all(isinstance(c, dict) and texts(c.get("row"), ENDS) and (c.get("of") is None or texts(c["of"], 4)) for c in state.get("closed", {}).values())
@@ -704,7 +704,9 @@ class Share:
         asked = f"{Backlog(self.root, self.now).now:{backlog.STAMP}}"
         claims = {i: {**c, "asked": old[i]["asked"] if i in old and "asked" in old[i] else asked} for i, c in state["claims"].items()}
         waiting = {i: c for i, c in old.items() if i not in state["rows"] and i not in state["closed"] and c.get("computer") in (None, "", self.here)}
-        return {**memory, "claims": {**waiting, **claims}, "last": max(memory["last"], state["last"])}
+        ahead = bool(memory.get("order_fresh")) and memory.get("order") != state["order"]
+        order = {"order": memory["order"] if ahead else state["order"], "order_fresh": ahead} if ahead or state["order"] or memory.get("order") else {}
+        return {**memory, "claims": {**waiting, **claims}, "last": max(memory["last"], state["last"]), **order}
 
     def settle(self, live, taken=None, anew=False):
         log = Backlog(self.root, self.now, self.session, self.here)
@@ -770,6 +772,8 @@ class Share:
                 stamp, live, anew = self.read(repair)
                 merge, opened, closed, memory = self.merged(live, anew)
                 state, answer, refusal = merge.out, None, None
+                if memory.get("order_fresh"):
+                    state["order"] = memory["order"]
                 if work:
                     draft = Draft(self.root, self.now, self.session, dict(zip((OPEN, DONE), rendered(state, opened, closed))), self.memory_with(memory, state), self.here)
                     draft.moved = {**merge.moved, **merge.moved_done}
@@ -808,7 +812,7 @@ class Share:
             if ident not in rows and ident in done:
                 closed[ident] = {"row": done[ident], "of": identity(row)}
         memory = draft.memory()
-        return {"rows": rows, "closed": closed, "claims": {i: shared_claim(c, self.here) for i, c in memory["claims"].items() if i in rows}, "last": memory["last"], "past": state["past"], "born": state["born"]}
+        return {"rows": rows, "closed": closed, "claims": {i: shared_claim(c, self.here) for i, c in memory["claims"].items() if i in rows}, "last": memory["last"], "past": state["past"], "born": state["born"], "order": memory.get("order") or []}
 
     def recent(self):
         notes = [n for n in read_json(self.dir / "notes.json", []) if isinstance(n, dict) and isinstance(n.get("text"), str) and isinstance(n.get("when"), (int, float)) and isinstance(n.get("told"), list)]

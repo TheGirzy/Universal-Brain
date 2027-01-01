@@ -14,7 +14,7 @@ The one place where any agent, of any company or model, finds how to work here. 
 |---|---|
 | Change something in the project | [task-workflow](skills/task-workflow/SKILL.md) |
 | See what is open, claim work, see who does what | [BACKLOG.md](BACKLOG.md), and `python Brain/tools/brain.py active` |
-| Change the type, priority or state of an item, when the owner wants it | `python Brain/tools/brain.py change <id>` with `--type`, `--priority` or `--state`; people do it in the Hub |
+| Change an item, when the owner wants it | `python Brain/tools/brain.py change <id>` with `--type`, `--priority`, `--state`, `--summary`, `--where`, `--done-when`, `--to`, `--above` or `--below`; people do it in the Hub |
 | Know what was done, decided or learned about a subject | `python Brain/tools/brain.py recall <words>` |
 | Find code and what uses it, without reading files | `python Brain/tools/brain.py map <name, file or folder>`; people see it in the Hub |
 | Show people the work, the code map, the knowledge and the settings | The Brain Hub: `python Brain/tools/brain.py hub`, or open `Brain/Hub.html` |

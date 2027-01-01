@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import activity
 from common import ROOT, TOOL, config, git, locked, paths_of, read_json, reading, state_dir, utf8, write
 from env_log import LOOKED_UP
 from skills import for_item
@@ -103,6 +104,13 @@ def bare(summary):
     return DONE_WHEN.sub("", AFTER.sub("", summary))
 
 
+def rewritten(summary, text=None, wanted=None):
+    first, *stops = re.split(r"(?= \*\*Stopped \d)", bare(summary))
+    conditions = [c for found in DONE_WHEN.findall(summary) for c in found.split("; ")] if wanted is None else [c for c in map(plain, wanted) if c]
+    done_when = f" **Done when:** {'; '.join(conditions)}" if conditions else ""
+    return ordered((first if text is None else plain(text)) + "".join(stops) + done_when, awaited(summary))
+
+
 def circle(ident, waits):
     seen, ahead = set(), list(waits.get(ident, []))
     while ahead:
@@ -119,7 +127,7 @@ def renumbered(a, moved):
     def new(value):
         return re.sub(r"B\d+", lambda m: moved.get(m[0], m[0]), value) if isinstance(value, str) else [new(v) for v in value]
 
-    return argparse.Namespace(**{k: new(v) if k in ("id", "after") and v else v for k, v in vars(a).items()}) if moved else a
+    return argparse.Namespace(**{k: new(v) if k in ("id", "after", "above", "below") and v else v for k, v in vars(a).items()}) if moved else a
 
 
 def ordered(summary, idents):
@@ -328,7 +336,7 @@ class Backlog:
     def add(self, a):
         opened, closed, memory = self.read(OPEN), self.read(DONE), self.memory()
         last = max([number(r[0]) for r in rows(opened) + rows(closed)] + [memory["last"]])
-        ident = f"B{last + 1:03d}"
+        ident = a.made = f"B{last + 1:03d}"
         state = f"approved ({self.now:%Y-%m-%d})" if a.approved else clean(a.state)
         wanted = [c for c in map(plain, a.done_when) if c]
         summary = plain(a.summary) + (f" **Done when:** {'; '.join(wanted)}" if wanted else "")
@@ -375,9 +383,28 @@ class Backlog:
             self.replace(text, row)
         return f"{', '.join(ident for ident, *_ in found)} {'is' if len(found) == 1 else 'are'} approved"
 
+    def turn(self, row, memory):
+        order = memory.get("order") or []
+        return PRIORITIES.index(row[PRIORITY]) if row[PRIORITY] in PRIORITIES else len(PRIORITIES), order.index(row[0]) if row[0] in order else len(order), number(row[0])
+
+    def move(self, ident, above, below):
+        memory, other = self.memory(), above or below
+        opened = {r[0]: r for r in rows(self.read(OPEN)) if len(r) == CELLS}
+        if other not in opened or other == ident:
+            raise ValueError(f"{other} is not another open item")
+        if opened[other][PRIORITY] != opened[ident][PRIORITY]:
+            raise ValueError(f"{ident} is {opened[ident][PRIORITY]} and {other} is {opened[other][PRIORITY]}: the order holds within one priority")
+        order = [i for i in sorted(opened, key=lambda i: self.turn(opened[i], memory)) if i != ident]
+        order.insert(order.index(other) + bool(below), ident)
+        memory.update(order=order, order_fresh=True)
+        self.remember(memory)
+
     def change(self, a):
-        if not (a.type or a.priority or a.state):
-            raise ValueError("say what changes: --type, --priority or --state")
+        texts = a.summary is not None or a.where is not None or a.done_when is not None
+        if not (a.type or a.priority or a.state or a.to or a.above or a.below or texts):
+            raise ValueError("say what changes: --type, --priority, --state, --summary, --where, --done-when, --to, --above or --below")
+        if a.summary is not None and not plain(a.summary):
+            raise ValueError("the summary needs a text")
         text, row = self.find(a.id)
         memory, taken = self.memory(), TAKEN.fullmatch(row[STATUS])
         claim = memory["claims"].get(a.id)
@@ -393,13 +420,22 @@ class Backlog:
             self.remember(memory)
         text, row = self.find(a.id)
         row[TYPE], row[PRIORITY] = a.type or row[TYPE], a.priority or row[PRIORITY]
+        if texts:
+            row[SUMMARY], row[WHERE] = rewritten(row[SUMMARY], a.summary, a.done_when), clean(a.where) or "not said" if a.where is not None else row[WHERE]
+        if a.to:
+            row[WHO] = self.who(argparse.Namespace(to=a.to, skills=", ".join(assigned(row)[1])))
         if a.state in ("open", "waits for owner"):
             row[STATUS] = a.state
         elif a.state == "approved" and not row[STATUS].startswith("approved"):
             row[STATUS] = f"approved ({self.now:%Y-%m-%d})"
         elif a.state == "on hold":
             row[STATUS] = f"on hold ({clean(a.reason or '') or 'by the owner'})"
+        bad = row_problems(row)
+        if bad:
+            raise ValueError("; ".join(bad))
         self.replace(text, row)
+        if (a.above or a.below) and a.state not in ("done", "dropped"):
+            self.move(a.id, a.above, a.below)
         if a.state in ("done", "dropped"):
             return self.done(argparse.Namespace(id=a.id, agent=holder or OWNER, result=a.state, summary=bare(row[SUMMARY]), reason=a.reason or "closed by the owner", checked="the owner closed it" if a.state == "done" and self.conditions(row) else None))
         lost = f". {holder} worked on it: tell that agent to stop" if a.state and holder and holder != OWNER else ""
@@ -579,7 +615,7 @@ class Backlog:
                 if blockers and is_for(name, clean(a.agent)):
                     later.append(f"{row[0]} waits for {', '.join(blockers)}")
                 elif is_for(name, clean(a.agent)):
-                    ready.append((name.casefold() == ANYONE, PRIORITIES.index(row[PRIORITY]), number(row[0]), row))
+                    ready.append((name.casefold() == ANYONE, self.turn(row, memory), row))
             elif row[STATUS] in ("open", "waits for owner"):
                 waiting += 1
         out = [f"{r[0]} [{r[PRIORITY]} {r[TYPE]}] {bare(r[SUMMARY])[:200]} | where: {r[WHERE][:120]} | for: {r[WHO]}" for *_, r in sorted(ready)[: a.count]]
@@ -666,12 +702,19 @@ def add_commands(sub):
     add.add_argument("--after", nargs="+", default=[], metavar="ID", help="items that must be closed first")
     approve = sub.add_parser("approve", help="record the owner's yes")
     approve.add_argument("id", nargs="+")
-    change = sub.add_parser("change", help="change the type, priority or state of an item, as the owner wants it")
+    change = sub.add_parser("change", help="change an item as the owner wants it: type, priority, state, text, place or order")
     change.add_argument("id")
     change.add_argument("--type", choices=TYPES)
     change.add_argument("--priority", choices=PRIORITIES)
     change.add_argument("--state", choices=CHOICES, help="`in progress` means that the owner does it")
     change.add_argument("--reason", help="why it is on hold or closed")
+    change.add_argument("--summary", help="new text")
+    change.add_argument("--where", help="new place")
+    change.add_argument("--done-when", action="append", metavar="TEXT", help="new conditions instead of the old ones; an empty text removes them")
+    change.add_argument("--to", help="agent that must do it, or anyone")
+    near = change.add_mutually_exclusive_group()
+    near.add_argument("--above", metavar="ID", help="agents take it before this item of the same priority")
+    near.add_argument("--below", metavar="ID", help="agents take it after this item of the same priority")
     change.add_argument("--take-over", action="store_true", help="the owner takes it from the agent that works on it")
     sub.add_parser("waiting", help="what waits for the owner's approval")
     assign = sub.add_parser("assign", help="give an item to an agent, with skills")
@@ -730,7 +773,10 @@ def run(a, root=ROOT, now=None, session=None):
     deadline = time.time() + (getattr(a, "wait", 0) or 0)
     while True:
         try:
-            return attempt(a, root, now, session)
+            code = attempt(a, root, now, session)
+            if not code:
+                activity.command(root, a, getattr(a, "session", None) or session or os.environ.get("CLAUDE_CODE_SESSION_ID"))
+            return code
         except Busy as error:
             if time.time() + PAUSE > deadline:
                 print(error, file=sys.stderr)
