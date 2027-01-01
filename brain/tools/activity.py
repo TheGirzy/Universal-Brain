@@ -54,10 +54,14 @@ def request(text):
 
 
 def inside(path, root):
-    path, base = str(path or "").replace("\\", "/"), Path(root).as_posix().rstrip("/")
-    if path.casefold().startswith(base.casefold() + "/"):
-        return path[len(base) + 1:]
-    return path.rsplit("/", 1)[-1] if re.match(r"/|[A-Za-z]:", path) else path
+    path = str(path or "").replace("\\", "/")
+    if not re.match(r"/|[A-Za-z]:", path):
+        return path
+    for place, base in ((path, str(root)), (os.path.realpath(path), os.path.realpath(root))):
+        place, base = place.replace("\\", "/"), base.replace("\\", "/").rstrip("/")
+        if place.casefold().startswith(base.casefold() + "/"):
+            return place[len(base) + 1:]
+    return path.rsplit("/", 1)[-1]
 
 
 def program(command):

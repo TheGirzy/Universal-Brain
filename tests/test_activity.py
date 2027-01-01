@@ -55,6 +55,17 @@ class Tracking(Project):
         self.event("codex", CODEX, "SessionEnd", reason="exit")
         self.assertEqual(self.states()["codex-9f8e7d"], "ended")
 
+    def test_a_project_that_is_opened_through_a_link_shows_the_whole_path(self):
+        link = self.base / "link"
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(self.root)], capture_output=True, check=True)
+            self.addCleanup(os.rmdir, link)
+        else:
+            link.symlink_to(self.root, target_is_directory=True)
+        for root, opened in ((self.root, link), (link, self.root), (link, link)):
+            self.assertEqual(activity.inside(str(opened / "src/new.py"), root), "src/new.py")
+        self.assertEqual(activity.inside(str(self.base / "elsewhere/secret.py"), link), "secret.py")
+
     def test_the_transcript_gives_the_steps_the_model_and_a_stop(self):
         step = {"type": "assistant", "timestamp": self.now(), "message": {"model": "claude-opus-5-6", "usage": {"input_tokens": 1000, "cache_read_input_tokens": 9000}, "content": [{"type": "text", "text": "On it"}, {"type": "tool_use", "name": "Bash", "input": {"command": "pytest", "description": "Run the tests"}}]}}
         path = self.chat(step)
