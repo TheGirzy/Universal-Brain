@@ -15,19 +15,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
+        setup:
           - {os: ubuntu-latest, python: "3.10"}
           - {os: ubuntu-latest, python: "3.14"}
           - {os: macos-15-intel, python: "3.13"}
           - {os: windows-latest, python: "3.12"}
-    runs-on: ${{ matrix.os }}
+        part: [1, 2, 3, 4]
+    name: ${{ matrix.setup.os }}, Python ${{ matrix.setup.python }}, part ${{ matrix.part }} of 4
+    runs-on: ${{ matrix.setup.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python }}
-      - run: python tests/run.py
+          python-version: ${{ matrix.setup.python }}
+      - run: python tests/run.py --part=${{ matrix.part }}/4
   stable:
     needs: tests
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

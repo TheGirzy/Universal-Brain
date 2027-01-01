@@ -12,7 +12,11 @@ for file in sorted(HERE.glob("test_*.py")):
     for block in re.split(r"^(?=class )", text, flags=re.M)[1:]:
         kind = re.match(r"class (\w+)", block)[1]
         NAMES += [f"tests.{file.stem}.{kind}.{test}" for test in re.findall(r"^    def (test_\w+)", block, re.M)]
-WANTED = [n for n in NAMES if not sys.argv[1:] or any(w in n for w in sys.argv[1:])]
+PART = next((re.fullmatch(r"--part=(\d+)/(\d+)", a) for a in sys.argv[1:] if a.startswith("--part")), re.fullmatch(r"(\d)/(\d)", "1/1"))
+if not PART or not 1 <= int(PART[1]) <= int(PART[2]):
+    sys.exit("Use --part=1/4 for the first of four parts")
+WORDS = [a for a in sys.argv[1:] if not a.startswith("--part")]
+WANTED = [n for n in NAMES if not WORDS or any(w in n for w in WORDS)][int(PART[1]) - 1::int(PART[2])]
 
 
 def run(name):
