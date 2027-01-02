@@ -5,7 +5,7 @@ const upper = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
 const isLive = !!START.key;
 const kept = {get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { return; } }};
 let data = START.state, crew = {agents: [], feed: [], on: true, ...START.agents}, tab = "home", stale = false, lost = false, aside = false;
-const look = {layout: kept.get("brain-layout") === "list" ? "list" : "board", type: "all", priority: "all", who: "all", text: "", stage: "all", knowledge: "lessons", learned: "", settings: 0, wish: ""};
+const look = {layout: kept.get("brain-layout") === "list" ? "list" : "board", dropped: false, type: "all", priority: "all", who: "all", text: "", stage: "all", knowledge: "lessons", learned: "", settings: 0, wish: ""};
 const waiting = new Map();
 
 const ICONS = {home: "M2.5 7.5 8 2.8l5.5 4.7V13a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8zM6.3 13.5V9.6h3.4v3.9", board: "M2.5 2.8h3v10.4h-3zM6.6 2.8h3v6.6h-3zM10.6 2.8h3v8.6h-3z", agents: "M8 7.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8M3 13.6c.3-2.6 2.3-4.2 5-4.2s4.700 1.600 5 4.200",
@@ -127,7 +127,7 @@ function everything() {
   const go = id => () => show(id);
   const actions = [...(isLive ? [["plus", "New item", "action", newItem]] : []), ...PAGES.filter(Boolean).map(([id, label]) => [PAGE_ICON[id] || id, label, "page", go(id)]), ["settings", "Switch between light and dark", "action", otherTheme]];
   return [...actions, ...crew.agents.map(a => ["agents", `${nameOf(a)}: ${doingText(a)}`, "agent", () => openAgent(a.id)]),
-    ...items().map(i => [i.type, i.text, i.id, () => openItem(i.id)]), ...data.backlog.closed.map(c => ["check", c.summary, `${c.id} finished`, () => openItem(c.id)]),
+    ...items().map(i => [i.type, i.text, i.id, () => openItem(i.id)]), ...data.backlog.closed.map(c => ["check", c.summary, `${c.id} finished`, () => openItem(c.id)]), ...data.backlog.dropped.map(c => [c.type, c.summary, `${c.id} dropped`, () => openItem(c.id)]),
     ...data.settings.flatMap((g, n) => g.entries.map(e => ["settings", e.title, "setting", () => { look.settings = n; look.wish = ""; show("settings"); }])),
     ...["skills", "roles", "pipelines"].flatMap(kind => (data.knowledge[kind] || []).map(s => ["knowledge", s.name, kind.slice(0, -1), () => { look.knowledge = kind; look.learned = s.name; show("knowledge"); }])),
     ...["lessons", "decisions"].flatMap(kind => (data.knowledge[kind] || []).map(s => ["knowledge", s.what || s.subject, kind.slice(0, -1), () => { look.knowledge = kind; look.learned = s.what || s.subject; show("knowledge"); }]))];

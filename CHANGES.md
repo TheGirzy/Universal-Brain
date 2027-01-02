@@ -2,6 +2,13 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.15.0
+
+- Dropped items have their own column on the board. It is hidden; "Show dropped" opens it. An item keeps its whole text, its place and your reason, and "Bring back" puts it on the board again.
+- Agents look up what was dropped with `brain.py dropped <words>`, and hear it when they add an idea that looks the same.
+- A deleted backlog item is gone for good: its text leaves the backlog, the search of agents and the log of steps. Undo works for a few seconds. Drop an item to keep the idea.
+- The code map shows a turning circle while it loads, searches or reads.
+
 ## 1.14.0
 
 - A new code map in the Hub: all code as one picture to zoom into, with colours per part, most used or changed lately. Click a file to see its parts, what it uses, what uses it and the code. Ask a question, find the way between two parts, and see where agents work. New code appears by itself.

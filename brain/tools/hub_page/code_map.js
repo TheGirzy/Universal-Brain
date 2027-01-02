@@ -276,7 +276,7 @@ function sidePanel() {
   const lists = d ? {parts: [d.parts.length, d.parts.map(s => `<div class="${s.nested ? "in" : ""}">${jumpTo(path, s.n, s.name, `${s.line}-${s.end}${s.users ? `, called from ${count(s.users, "place", "places")}` : ""}`, s.kind)}</div>`).join(""), "No named parts."],
     used: [d.used.length, d.used.map(u => jumpTo(u.file, -1, fileName(u.file), u.words.join(", "))).join(""), "No other file names it."], uses: [d.uses.length, d.uses.map(u => jumpTo(u.file, -1, fileName(u.file), u.words.join(", "))).join(""), "It needs no other file of this project."]} : null;
   box.innerHTML = `${head}<p class="meta">${thousands(loc)} lines${times ? `, ${count(times, "commit", "commits")} in 90 days, last ${ago(last)}` : ""}</p>${busy ? `<button class="box line" data-agent="${safe(busy.id)}">${face(busy, "tiny")}<span class="grow">${safe(nameOf(busy))} works here</span></button>` : ""}${tools(path)}
-  ${lists ? `${segments([["parts", "Parts", lists.parts[0]], ["used", "Used by", lists.used[0]], ["uses", "Uses", lists.uses[0]]], C.tab, "codetab", "What to show")}<div class="hops">${lists[C.tab][1] || `<p class="meta">${lists[C.tab][2]}</p>`}</div>${d.assets.length ? group("In assets", d.assets.length, d.assets.map(a => `<p class="meta">${safe(a)}</p>`).join("")) : ""}` : `<p class="meta">Reading…</p>`}`;
+  ${lists ? `${segments([["parts", "Parts", lists.parts[0]], ["used", "Used by", lists.used[0]], ["uses", "Uses", lists.uses[0]]], C.tab, "codetab", "What to show")}<div class="hops">${lists[C.tab][1] || `<p class="meta">${lists[C.tab][2]}</p>`}</div>${d.assets.length ? group("In assets", d.assets.length, d.assets.map(a => `<p class="meta">${safe(a)}</p>`).join("")) : ""}` : `<p class="meta">${SPIN}Reading the file</p>`}`;
 }
 async function hopTo(file, part) {
   const n = C.numbers.get(file);
@@ -290,6 +290,7 @@ async function hopTo(file, part) {
   return n === C.chosen && number >= 0 ? choosePart(number) : chooseFile(n, {fly: out, part: number >= 0 ? number : null});
 }
 async function findWay(one, two) {
+  byId("choosing").hidden = false; byId("choosing").innerHTML = `${SPIN}Looking for the way`;
   try { C.way = {one, two, ...await call(`/api/code/way?a=${encodeURIComponent(one)}&b=${encodeURIComponent(two)}`)}; C.view = {x: 0, y: 0, k: 1}; crumbs(); drawCode(); sidePanel(); } catch (error) { toast(fault(error), {bad: true}); }
   hintOf();
 }
@@ -297,6 +298,7 @@ function hintOf() {
   const box = byId("seek");
   if (!box) return;
   box.placeholder = C.from ? "To where? Search, or click a tile" : "Find a part, or ask: where is the score saved?";
+  byId("choosing").textContent = "Choose where the way must go";
   byId("choosing").hidden = !C.from;
 }
 
@@ -306,7 +308,8 @@ function seek() {
   clearTimeout(seekLater);
   if (text.length < 2) { C.hits = []; list.hidden = true; return box.setAttribute("aria-expanded", "false"); }
   seekLater = setTimeout(async () => {
-    try { const found = await call(`/api/code/find?q=${encodeURIComponent(text)}`); if (turn !== seekTurn) return; C.hits = found.hits; C.hit = 0; drawFinds(); } catch (error) { toast(fault(error), {bad: true}); }
+    const slow = setTimeout(() => { if (turn === seekTurn) { C.hits = []; list.hidden = false; list.innerHTML = `<li class="void">${SPIN}Searching</li>`; } }, 250);
+    try { const found = await call(`/api/code/find?q=${encodeURIComponent(text)}`); if (turn !== seekTurn) return; C.hits = found.hits; C.hit = 0; drawFinds(); } catch (error) { if (turn === seekTurn) list.hidden = true; toast(fault(error), {bad: true}); } finally { clearTimeout(slow); }
   }, 180);
 }
 function drawFinds() {
@@ -323,6 +326,10 @@ function takeFind(n) {
   chooseFile(C.numbers.get(hit.file), {fly: true, part: hit.n >= 0 ? hit.n : null});
 }
 
+const SPIN = `<i class="spin" aria-hidden="true"></i>`;
+function loadingCode() {
+  byId("code").innerHTML = `<div class="loading" role="status">${SPIN}<p class="lead">The code map is loading</p><p class="meta">The first time in a large project takes longest.</p></div>`;
+}
 function handleSky() {
   const sky = byId("sky"), tip = byId("tip"), points = new Map();
   let begin = null, moved = false, apart = 0;
@@ -411,7 +418,7 @@ function takeCode(fresh) {
 }
 async function watchCode() {
   if (tab === "code" && !document.hidden && C.data && !lost && !aside) {
-    try { const now = await call("/api/code/mark"); if (now.mark !== C.mark) takeCode(await call("/api/code")); } catch { return void setTimeout(watchCode, MARK_EACH * 3); }
+    try { const now = await call("/api/code/mark"); if (now.mark !== C.mark) { byId("news").innerHTML = `${SPIN}Renewing the map`; try { takeCode(await call("/api/code")); } finally { byId("news").querySelector(".spin") && (byId("news").textContent = ""); } } } catch { return void setTimeout(watchCode, MARK_EACH * 3); }
   }
   setTimeout(watchCode, MARK_EACH);
 }

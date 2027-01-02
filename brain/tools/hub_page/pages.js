@@ -89,7 +89,7 @@ async function code() {
   const say = text => { byId("code").innerHTML = `<div class="say"><p class="lead">${text}</p></div>`; };
   if (!isLive) return say("The map needs the live page. Start an agent in this project, or run <b>python Brain/tools/brain.py hub</b>.");
   codeStarted = true;
-  say("Reading the code. The first time takes longest.");
+  loadingCode();
   try {
     const fresh = await call("/api/code");
     if (!fresh.map.files.length) { codeStarted = false; return say("This project has no code that the map knows."); }

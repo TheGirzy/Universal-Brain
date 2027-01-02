@@ -170,6 +170,19 @@ def command(root, a, session):
             put(root, {"s": None if who == "owner" else session, "a": who, "k": a.command, "i": ident, "x": short(text)})
 
 
+def erase(root, idents):
+    for path in folder(root).glob("*.jsonl"):
+        with contextlib.suppress(OSError), open(path, "r+b") as log:
+            at = 0
+            for line in log.read().splitlines(keepends=True):
+                with contextlib.suppress(ValueError, AttributeError):
+                    event = json.loads(line)
+                    if event.get("i") in idents and event.pop("x", ""):
+                        log.seek(at)
+                        log.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode("utf-8").ljust(len(line) - 1))
+                at += len(line)
+
+
 def hello(root, agent, client, model, session=None):
     with contextlib.suppress(Exception):
         if watched(root):
@@ -293,6 +306,9 @@ class Watch:
                                              "busy": 0, "helpers": {}, "edits": 0, "files": [], "chat": "", "steps": [], "hooked": False})
 
     def take(self, event):
+        for old in self.events if event["k"] == "delete" else ():
+            if old.get("i") == event.get("i"):
+                old.pop("x", None)
         self.events.append(event)
         mine, kind, text, when = self.session(event), event["k"], event.get("x", ""), event["t"]
         if not mine:

@@ -85,6 +85,22 @@ class Backlog(Project):
         self.good("change", item, "--state", "approved")
         self.good("check")
 
+    def test_an_agent_finds_what_was_dropped_and_why(self):
+        idea, other = self.add("Fishing with a net from the boat"), self.add("Blue buttons")
+        self.assertIn("Nothing", self.good("dropped"))
+        self.good("done", idea, "--agent", "a", "--summary", "too much work for now", "--result", "dropped", "--reason", "the owner said no")
+        self.good("change", other, "--state", "dropped", "--reason", "red is better")
+        said = self.good("dropped")
+        for text in (idea, "Fishing with a net from the boat", "too much work for now", "the owner said no", "Blue buttons", "red is better"):
+            self.assertIn(text, said)
+        self.assertNotIn(other, self.good("dropped", "fishing"))
+        self.assertIn("Fishing with a net from the boat", self.good("recall", "fishing"))
+        again = self.good("add", "--type", "feature", "--priority", "low", "--summary", "Fishing with a net from the boat", "--where", "x", "--by", "b")
+        self.assertRegex(again, f"Looks like {idea} .dropped.*the owner said no")
+        self.good("delete", idea)
+        self.assertNotIn("Fishing", self.good("dropped"))
+        self.good("check")
+
     def test_the_owner_closes_an_item(self):
         one, two, three = self.add("Ready", "--done-when", "it is seen"), self.add("Not wanted"), self.add("Later", "--approved")
         self.good("assign", three, "--after", one)

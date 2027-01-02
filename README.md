@@ -75,7 +75,7 @@ One page per project, for people:
 | Page | Shows |
 |---|---|
 | Home | What needs you, which agents work, what is ready and what was finished per day |
-| Board | The backlog as a board: needs your yes, approved, in progress, on hold, finished. Drag a card to another column, or up and down to set the order in which agents take it. Click a card to change its text, priority, category or finish line. Filter per category with counts, or switch to a list |
+| Board | The backlog as a board: needs your yes, approved, in progress, on hold, finished. Drag a card to another column, or up and down to set the order in which agents take it. Click a card to change its text, priority, category or finish line. Filter per category with counts, or switch to a list. "Show dropped" opens the hidden column with ideas that you said no to, or not now: agents can look them up, and you can bring them back. Delete removes the text for good; what you committed before stays in the history of Git |
 | Agents | Each agent of any company: its model, its item, what it does right now, its last steps and message, and whether it waits for you |
 | Code map | All your code as one picture that you can zoom into. Colour it by part, most used or changed lately, click a file to see what uses it, ask a question, find the way between two parts, and see where agents work. It follows new code by itself |
 | Knowledge | Lessons, your decisions, skills, roles, pipelines, and the models that worked here |

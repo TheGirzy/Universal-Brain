@@ -30,7 +30,7 @@ import pipelines
 import skills
 import trash
 import updater
-from backlog import BY, CELLS, CHOICES, DONE, DONE_WHEN, OPEN, PRIORITIES, STATUS, SUMMARY, TAKEN, TYPES, WHERE, Backlog, assigned, awaited, bare, covers, is_deleted, rows
+from backlog import BY, CELLS, CHOICES, DONE, DONE_WHEN, OPEN, PARTS, PRIORITIES, STATUS, SUMMARY, TAKEN, TYPES, WHERE, Backlog, assigned, awaited, bare, covers, is_deleted, is_dropped, rows
 from common import ROOT, config, locked, main_root, paths_of, read_json, state_dir, write
 
 PAGE = "Brain/Hub.html"
@@ -42,6 +42,8 @@ SNAPSHOT = 600
 START_WAIT = 20
 CONTACT = 65
 RECENT = 1000
+UNDO_FOR = 60
+UNDO = {}
 LOOK_AGAIN = 3
 SAME_PLACE = 12
 REST = 15
@@ -187,6 +189,12 @@ def plain(text):
     return re.sub(r"\\\|", "|", text).replace("**", "").replace("`", "")
 
 
+def ended(row):
+    parts = {name: plain(text) for name, text in PARTS.findall(row[4])} if is_dropped(row) else {}
+    return {"id": row[0], "type": row[1], "result": row[2], "date": row[3], "summary": plain(PARTS.sub("", row[4]) if parts else row[4]), "reason": plain(row[5]),
+            "where": parts.get("Where", ""), "done_when": [c for c in parts.get("Done when", "").split("; ") if c], "why": parts.get("Why dropped", "")}
+
+
 def backlog_facts(root):
     log = Backlog(root)
     here = share.computer(root) if share.remote(root) else ""
@@ -194,9 +202,9 @@ def backlog_facts(root):
     active = [{"id": i, "agent": c["agent"], "since": c["since"], "sign": f"{c['sign']:%Y-%m-%d %H:%M}", "files": c["files"][:12], "away": bool(log.away(c))} for i, c in log.active().items()]
     memory = log.memory()
     opened = [item(r) for r in sorted((r for r in rows(log.read(OPEN)) if len(r) == CELLS), key=lambda r: log.turn(r, memory))]
-    closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4]), "reason": plain(r[5])} for r in rows(log.read(DONE)) if len(r) == 6 and not is_deleted(r)]
-    closed.sort(key=lambda r: r["date"], reverse=True)
-    return {"choices": {"type": TYPES, "priority": PRIORITIES, "state": CHOICES}, "active": active, "items": opened, "closed": closed[:RECENT], "closed_total": len(closed)}
+    gone = sorted((ended(r) for r in rows(log.read(DONE)) if len(r) == 6 and not is_deleted(r)), key=lambda r: r["date"], reverse=True)
+    closed, dropped = ([c for c in gone if (c["result"] == "dropped") is out] for out in (False, True))
+    return {"choices": {"type": TYPES, "priority": PRIORITIES, "state": CHOICES}, "active": active, "items": opened, "closed": closed[:RECENT], "closed_total": len(closed), "dropped": dropped}
 
 
 def agents_now(root, watch):
@@ -237,7 +245,7 @@ def state(root):
     return {"name": main_root(root).resolve().name, "version": part(lambda: updater.short(manifest.get("version")), "") or "development", "packs": manifest.get("packs", []),
             "update": {**{k: update.get(k) for k in ("status", "version", "was", "checked", "at", "text", "news", "joining")}, "said": updater.described(update)},
             "live": {"on": bool(live.where), "problem": part(live.problem, "")},
-            "backlog": part(lambda: backlog_facts(root), {"choices": {}, "active": [], "items": [], "closed": [], "closed_total": 0}),
+            "backlog": part(lambda: backlog_facts(root), {"choices": {}, "active": [], "items": [], "closed": [], "closed_total": 0, "dropped": []}),
             "knowledge": part(lambda: knowledge(root), {"lessons": [], "decisions": [], "skills": [], "roles": [], "pipelines": [], "models": []}),
             "runs": part(lambda: runs(root), []), "settings": options.listed(root), "stamp": stamp(root)}
 
@@ -288,6 +296,13 @@ def again(root, ident):
     old = next((r for r in rows(Backlog(root).read(DONE)) if len(r) == 6 and r[0] == ident), None)
     if not old:
         raise ValueError(f"{ident} is not a finished item")
+    if is_deleted(old):
+        raise ValueError(f"{ident} is deleted")
+    if is_dropped(old):
+        idea = ended(old)
+        made = by_owner(root, "add", f"--summary={idea['summary']}", f"--type={old[1] if old[1] in TYPES else 'check'}", "--priority=medium", f"--where={idea['where'] or 'not said'}", "--by=owner", *(f"--done-when={c}" for c in idea["done_when"])).splitlines()[0].split()[0]
+        by_owner(root, "delete", ident)
+        return f"{made} is back, under Needs your yes"
     text = plain(old[4]).split(" Checked: ")[0]
     return by_owner(root, "add", f"--summary={text} (again, was {ident})", f"--type={old[1] if old[1] in TYPES else 'check'}", "--priority=medium", "--where=not said", "--by=owner", "--approved").splitlines()[0]
 
@@ -296,6 +311,14 @@ def approve(root, ids):
     if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and re.fullmatch(r"B\d+", i) for i in ids):
         raise ValueError("name the items to approve")
     return by_owner(root, "approve", *ids)
+
+
+def remembered(entry):
+    for old in [i for i, (until, _) in UNDO.items() if until < time.time()]:
+        del UNDO[old]
+    ident = f"now-{secrets.token_hex(6)}"
+    UNDO[ident] = time.time() + UNDO_FOR, entry
+    return ident
 
 
 def delete(root, given):
@@ -307,7 +330,7 @@ def delete(root, given):
         if not here and not gone:
             raise ValueError(f"{name} is not on the backlog")
         said = by_owner(root, "delete", name, *(["--take-over"] if given.get("take_over") is True else []))
-        kept = trash.keep(root, kind, plain(bare(here[SUMMARY]) if here else gone[4]), row=here or gone, open=bool(here))
+        kept = remembered({"kind": kind, "row": here or gone, "open": bool(here)})
         return {"text": f"{name} is deleted{said.partition('brings it back')[2]}", "undo": kept}
     kept = trash.drop(root, kind, name)
     if kind in ("skill", "role"):
@@ -317,7 +340,10 @@ def delete(root, given):
 
 
 def restore(root, ident):
-    entry = trash.load(root, ident)
+    until, entry = UNDO.pop(ident, (0, None)) if isinstance(ident, str) else (0, None)
+    if entry and until < time.time():
+        raise ValueError("this is deleted for good")
+    entry = entry or trash.load(root, ident)
     if entry["kind"] == "item":
         row = entry["row"]
         if entry["open"]:
@@ -327,9 +353,10 @@ def restore(root, ident):
                             *wanted, *([] if state != "open" or row[STATUS] == "open" else ["--approved"])).splitlines()[0]
             said = f"{said.split()[0]} is back, with a new number"
         else:
-            made = by_owner(root, "add", f"--summary={plain(row[4])}", f"--type={row[1]}", "--priority=low", "--where=not said", "--by=owner").split()[0]
-            by_owner(root, "change", made, f"--state={'dropped' if row[2] == 'dropped' else 'done'}", "--reason=put back by the owner")
-            said = f"{made} is back in the finished items, with a new number"
+            old = ended(row)
+            made = by_owner(root, "add", f"--summary={old['summary']}", f"--type={row[1]}", "--priority=low", f"--where={old['where'] or 'not said'}", "--by=owner", *(f"--done-when={c}" for c in old["done_when"])).split()[0]
+            by_owner(root, "change", made, f"--state={'dropped' if row[2] == 'dropped' else 'done'}", f"--reason={old['reason'] if row[2] == 'dropped' else 'put back by the owner'}")
+            said = f"{made} is back, with a new number"
     else:
         trash.bring_back(root, entry)
         if entry["kind"] in ("skill", "role"):

@@ -37,7 +37,9 @@ STATE = re.compile(rf"open|waits for owner|approved \(\d{{4}}-\d\d-\d\d\)|on hol
 FOR = re.compile(r"([^()]+?)(?: \(([^()]+)\))?")
 AFTER = re.compile(r" \*\*After:\*\* (B\d+(?:, B\d+)*)")
 DONE_WHEN = re.compile(r" \*\*Done when:\*\* (.*?)(?= \*\*(?:After:|Stopped \d)|$)")
-MARKS = re.compile(r"\*\*((?:After|Done when|Checked):)\*\*|\*\*(?=Stopped \d)")
+MARKS = re.compile(r"\*\*((?:After|Done when|Checked|Where|Why dropped):)\*\*|\*\*(?=Stopped \d)")
+PARTS = re.compile(r" \*\*(Where|Done when|Why dropped|Checked):\*\* (.*?)(?= \*\*(?:Where|Done when|Why dropped|Checked):\*\*|$)")
+DOUBLE = "double"
 LOOK_UP = "Look up current best practices for the models and clients that work here"
 ANYONE = "anyone"
 NEW = "new"
@@ -115,6 +117,16 @@ def rewritten(summary, text=None, wanted=None):
 
 def is_deleted(row):
     return len(row) == 6 and (row[2], row[5]) == (DELETED[0], DELETED[2])
+
+
+def is_dropped(row):
+    return len(row) == 6 and row[2] == DELETED[0] and not is_deleted(row)
+
+
+def kept_idea(row, said):
+    idea, points = bare(row[SUMMARY]), "; ".join(DONE_WHEN.findall(row[SUMMARY]))
+    parts = (("Where", row[WHERE] if row[WHERE] != "not said" else ""), ("Done when", points), ("Why dropped", said if said.casefold() != idea.casefold() else ""))
+    return idea + "".join(f" **{name}:** {text}" for name, text in parts if text)
 
 
 def circle(ident, waits):
@@ -407,11 +419,12 @@ class Backlog:
         mine, found = set(words(bare(row[SUMMARY]))), []
         known = [(r[0], r[STATUS], r[SUMMARY]) for r in rows(opened) if len(r) == CELLS]
         known += [(r[0], r[2], r[4]) for r in rows(closed) if len(r) == 6 and r[2] == "kept as feature"]
+        known += [(r[0], f"dropped, because: {r[5]}", PARTS.sub("", r[4])) for r in rows(closed) if is_dropped(r) and r[5].casefold() != DOUBLE]
         for ident, state, summary in known:
             theirs = set(words(bare(summary)))
             if len(mine & theirs) > 1 and len(mine & theirs) >= ALIKE * min(len(mine), len(theirs)):
                 found.append(f"Looks like {ident} ({state}): {summary[:160]}. When it is the same, close the new one: "
-                             f"`{TOOL} done {row[0]} --agent <you> --result dropped --summary 'same as {ident}' --reason double`")
+                             f"`{TOOL} done {row[0]} --agent <you> --result dropped --summary 'same as {ident}' --reason {DOUBLE}`")
         return found[:3]
 
     def approve(self, a):
@@ -478,7 +491,7 @@ class Backlog:
         if (a.above or a.below) and a.state not in ("done", "dropped"):
             self.move(a.id, a.above, a.below)
         if a.state in ("done", "dropped"):
-            return self.done(argparse.Namespace(id=a.id, agent=holder or OWNER, result=a.state, summary=bare(row[SUMMARY]), reason=a.reason or "closed by the owner", checked="the owner closed it" if a.state == "done" and self.conditions(row) else None))
+            return self.done(argparse.Namespace(id=a.id, agent=holder or OWNER, result=a.state, summary=bare(row[SUMMARY]), reason=a.reason or f"{'dropped' if a.state == 'dropped' else 'closed'} by the owner", checked="the owner closed it" if a.state == "done" and self.conditions(row) else None))
         lost = f". {holder} worked on it: tell that agent to stop" if a.state and holder and holder != OWNER else ""
         return f"{a.id} is now {row[TYPE]}, {row[PRIORITY]}, {row[STATUS]}{lost}"
 
@@ -489,6 +502,7 @@ class Backlog:
             if old:
                 row = cells(old)
                 self.put(DONE, self.read(DONE).replace(old, line([ident, row[1], DELETED[0], row[3], *DELETED[1:]]), 1))
+                self.unnoted(ident)
                 continue
             _, row = self.find(ident)
             claim, taken = memory["claims"].get(ident), TAKEN.fullmatch(row[STATUS])
@@ -498,8 +512,22 @@ class Backlog:
             if memory["claims"].pop(ident, None):
                 self.remember(memory)
             said.append(self.done(argparse.Namespace(id=ident, agent=holder or OWNER, result=DELETED[0], summary=DELETED[1], reason=DELETED[2], checked=None)).partition("; its files are free")[2])
+            self.unnoted(ident)
             memory = self.memory()
         return f"{', '.join(dict.fromkeys(a.id))} deleted; the number stays used, so that no computer brings it back{''.join(said)}"
+
+    def unnoted(self, ident):
+        import share
+        if share.remote(self.root):
+            return
+        value = read_json(fresh_file(self.root), {})
+        for known in value.values():
+            known.pop(ident, None)
+        write(fresh_file(self.root), json.dumps(value, ensure_ascii=False))
+
+    def dropped(self, a):
+        found = [r for r in rows(self.read(DONE)) if is_dropped(r) and set(words(" ".join(a.words))) <= set(words(" ".join(r)))]
+        return "\n".join(f"{r[0]} [{r[1]}] {r[3][:10]}: {plain(r[4])} | reason: {r[5]}" for r in found[:a.count]) or "Nothing was dropped" + (" about this." if a.words else ".")
 
     def waiting(self, a):
         found = [r for r in rows(self.read(OPEN)) if len(r) == CELLS and r[STATUS] in ("open", "waits for owner")]
@@ -632,6 +660,8 @@ class Backlog:
             raise ValueError(f"{DONE} has no table")
         newline = "\r\n" if "\r\n" in closed else "\n"
         summary = clean(a.summary)
+        if a.result == DELETED[0] and (summary, reason) != DELETED[1:] and LOOK_UP not in row[SUMMARY]:
+            summary = kept_idea(row, plain(a.summary))
         if LOOK_UP in row[SUMMARY] and not summary.casefold().startswith(LOOKED_UP.casefold()):
             summary = f"{LOOKED_UP}: {summary}"
         new = [a.id, row[TYPE], a.result, self.now.strftime(STAMP), summary + (f" **Checked:** {clean(a.checked)}" if a.checked else ""), reason]
@@ -776,10 +806,13 @@ def add_commands(sub):
     near.add_argument("--above", metavar="ID", help="agents take it before this item of the same priority")
     near.add_argument("--below", metavar="ID", help="agents take it after this item of the same priority")
     change.add_argument("--take-over", action="store_true", help="the owner takes it from the agent that works on it")
-    delete = sub.add_parser("delete", help="remove an item and its text, open or closed, because the owner asked for it")
+    delete = sub.add_parser("delete", help="remove an item and its text for good, open or closed, because the owner asked for it; `done --result dropped` keeps the idea")
     delete.add_argument("id", nargs="+")
     delete.add_argument("--take-over", action="store_true", help="the owner takes it from the agent that works on it")
     sub.add_parser("waiting", help="what waits for the owner's approval")
+    dropped = sub.add_parser("dropped", help="ideas that were dropped, and why")
+    dropped.add_argument("words", nargs="*", help="only those with these words")
+    dropped.add_argument("--count", type=int, default=20)
     assign = sub.add_parser("assign", help="give an item to an agent, with skills")
     assign.add_argument("id")
     assign.add_argument("--to")
@@ -819,7 +852,7 @@ def add_commands(sub):
     sub.add_parser("check", help="check the rows of the backlog")
 
 
-COMMANDS = ("add", "approve", "change", "delete", "assign", "start", "files", "stop", "done", "next", "waiting", "active", "check")
+COMMANDS = ("add", "approve", "change", "delete", "assign", "start", "files", "stop", "done", "next", "waiting", "dropped", "active", "check")
 
 
 def describe(ident, claim, where=""):
@@ -838,6 +871,8 @@ def run(a, root=ROOT, now=None, session=None):
         try:
             code = attempt(a, root, now, session)
             if not code:
+                if a.command == "delete":
+                    activity.erase(root, a.id)
                 activity.command(root, a, getattr(a, "session", None) or session or os.environ.get("CLAUDE_CODE_SESSION_ID"))
             return code
         except Busy as error:

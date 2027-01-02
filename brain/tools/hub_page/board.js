@@ -22,20 +22,23 @@ function ticket(i) {
     : i.status === "in progress" ? `<div class="line now">${mine ? you("tiny") : face({name: i.agent, company: ""}, "tiny")}<span class="grow">${mine ? "You do this" : safe(nameOf({name: i.agent}))}</span><span>since ${safe(i.since.slice(5))}</span></div>` : "";
   return `<article class="ticket ${i.moving ? "wait" : ""} ${isLive ? "" : "still"}" data-open="${safe(i.id)}" data-lane="${laneOf(i)}" data-rank="${safe(i.priority)}" tabindex="0" role="button" aria-roledescription="Movable item" aria-label="${safe(`${i.id}, ${i.text}, ${i.type}, ${i.priority} priority. Enter opens it${isLive ? ", space picks it up" : ""}.`)}"><div class="line">${kindOf(i.type)}<span class="grow"></span><span class="id">${safe(i.id)}</span></div><p>${safe(i.text)}</p><div class="line">${bars(i.priority)}<span class="grow" title="${safe(note)}">${safe(note)}</span>${i.to !== "anyone" && !now ? `<span class="tag">For ${safe(i.to)}</span>` : ""}</div>${now}</article>`;
 }
-const finishedTicket = c => `<article class="ticket still" data-open="${safe(c.id)}" tabindex="0" role="button" aria-label="${safe(`${c.id}, ${c.summary}`)}"><div class="line">${kindOf(c.type)}<span class="grow"></span><span class="id">${safe(c.id)}</span></div><p>${safe(closedText(c))}</p><div class="line"><span class="grow">${safe(c.date)}</span>${c.result === "done" ? "" : `<span class="tag">${safe(upper(c.result))}</span>`}</div></article>`;
+const finishedTicket = c => `<article class="ticket still" data-open="${safe(c.id)}" tabindex="0" role="button" aria-label="${safe(`${c.id}, ${c.summary}`)}"><div class="line">${kindOf(c.type)}<span class="grow"></span><span class="id">${safe(c.id)}</span></div><p>${safe(closedText(c))}</p><div class="line"><span class="grow" title="${safe(c.result === "dropped" ? c.reason : "")}">${safe(c.result === "dropped" ? c.reason : c.date)}</span>${["done", "dropped"].includes(c.result) ? "" : `<span class="tag">${safe(upper(c.result))}</span>`}</div></article>`;
 
 function filters() {
-  const open = items(), closed = data.backlog.closed, type = passes("type"), all = look.layout === "list" && look.stage === "closed" ? closed.filter(c => type(plainClosed(c))) : inStage(open.filter(type));
+  const open = items(), type = passes("type"), all = look.layout === "list" && isEnd(look.stage) ? endOf(look.stage).filter(c => type(plainClosed(c))) : inStage(open.filter(type));
   const types = (data.backlog.choices.type || []).filter(t => t === look.type || all.some(i => i.type === t));
   const people = [...new Set(open.map(whoOf).filter(Boolean))].sort();
   return `<div class="seg" role="group" aria-label="Layout"><button data-layout="board" aria-pressed="${look.layout === "board"}">Board</button><button data-layout="list" aria-pressed="${look.layout === "list"}">List</button></div>
   <div style="display:contents">  <select class="pick" data-filter="priority" aria-label="Priority">${[["all", "Any priority"], ...RANKS.map(r => [r, `${upper(r)} only`])].map(([v, l]) => `<option value="${v}" ${v === look.priority ? "selected" : ""}>${l}</option>`).join("")}</select>
-  ${people.length ? `<select class="pick" data-filter="who" aria-label="Who">${[["all", "Anyone"], ...people.map(p => [p, nameOf({name: p})])].map(([v, l]) => `<option value="${safe(v)}" ${v === look.who ? "selected" : ""}>${safe(l)}</option>`).join("")}</select>` : ""}${filtered() ? `<button class="link" data-clear>Clear filters</button>` : ""}</div>
+  ${people.length ? `<select class="pick" data-filter="who" aria-label="Who">${[["all", "Anyone"], ...people.map(p => [p, nameOf({name: p})])].map(([v, l]) => `<option value="${safe(v)}" ${v === look.who ? "selected" : ""}>${safe(l)}</option>`).join("")}</select>` : ""}${filtered() ? `<button class="link" data-clear>Clear filters</button>` : ""}${look.layout === "board" ? `<button class="btn small" data-dropped aria-pressed="${look.dropped}" title="Ideas that you said no to. Agents can look them up">${look.dropped ? "Hide" : "Show"} dropped <i>${data.backlog.dropped.length}</i></button>` : ""}</div>
   <div class="chips" role="group" aria-label="Category">${[["all", "All", all.length], ...types.map(t => [t, upper(t), all.filter(i => i.type === t).length])].map(([v, label, n]) => `<button class="chip" data-category="${safe(v)}" aria-pressed="${v === look.type}">${safe(label)} <i>${n}</i></button>`).join("")}</div>`;
 }
+const isEnd = stage => stage === "closed" || stage === "dropped";
+const endOf = stage => stage === "dropped" ? data.backlog.dropped : data.backlog.closed;
+const endedItem = id => [...data.backlog.closed, ...data.backlog.dropped].find(c => c.id === id);
 const closedText = c => c.summary.split(" Checked: ")[0];
-const plainClosed = c => ({id: c.id, summary: c.summary, where: "", type: c.type, agent: "", to: "", reason: c.reason, status: "closed"});
-const inStage = list => look.layout === "list" && !["all", "closed"].includes(look.stage) ? list.filter(LANES.find(([id]) => id === look.stage)[2]) : list;
+const plainClosed = c => ({id: c.id, summary: c.summary, where: c.where, type: c.type, agent: "", to: "", reason: c.reason, status: "closed"});
+const inStage = list => look.layout === "list" && look.stage !== "all" && !isEnd(look.stage) ? list.filter(LANES.find(([id]) => id === look.stage)[2]) : list;
 
 function backlog() {
   if (drag || carried) return;
@@ -55,13 +58,13 @@ function backlog() {
 }
 
 function lanes() {
-  const open = inOrder(items().filter(passes())), fits = passes(), closed = data.backlog.closed.filter(c => fits(plainClosed(c)));
+  const open = inOrder(items().filter(passes())), fits = passes(), closed = data.backlog.closed.filter(c => fits(plainClosed(c))), gone = data.backlog.dropped.filter(c => fits(plainClosed(c)));
   const lane = (id, title, n, body, empty, end = "") => `<section class="lane" data-stage="${id}" aria-label="${title}, ${n}"><header><h2>${title}</h2><i>${n}</i>${end}</header><div>${body || (adding === id ? "" : `<p class="none">${filtered() ? "Nothing fits the filters." : empty}</p>`)}</div></section>`;
   return `<div id="lanes">${LANES.map(([id, title, fit, empty]) => {
     const list = open.filter(fit), plus = isLive && (id === "open" || id === "approved") ? `<button class="btn bare" data-quick="${id}" aria-label="Add to ${title}">${icon("plus")}</button>` : "";
     const all = id === "open" && list.length > 1 && isLive ? `<button class="btn bare" data-all title="Approve ${filtered() ? "these" : "all"}" aria-label="Approve ${filtered() ? "these" : "all"}">${icon("check")}</button>` : "";
     return lane(id, title, list.length, (adding === id ? quickForm() : "") + list.map(ticket).join(""), empty, all + plus);
-  }).join("")}${lane("closed", "Finished", filtered() ? closed.length : data.backlog.closed_total, closed.slice(0, FINISHED_SHOWN).map(finishedTicket).join("") + (closed.length > FINISHED_SHOWN ? `<button class="link" data-list="closed">See more in the list</button>` : ""), "Finished work appears here.")}</div>`;
+  }).join("")}${lane("closed", "Finished", filtered() ? closed.length : data.backlog.closed_total, closed.slice(0, FINISHED_SHOWN).map(finishedTicket).join("") + (closed.length > FINISHED_SHOWN ? `<button class="link" data-list="closed">See more in the list</button>` : ""), "Finished work appears here.")}${look.dropped ? lane("dropped", "Dropped", gone.length, gone.slice(0, FINISHED_SHOWN).map(finishedTicket).join("") + (gone.length > FINISHED_SHOWN ? `<button class="link" data-list="dropped">See more in the list</button>` : ""), "Drag an idea here that you do not want, or not now. Agents leave it alone and can look it up.") : ""}</div>`;
 }
 const quickForm = () => `<form class="quick"><textarea class="field" maxlength="4000" placeholder="What has to happen? Enter adds it" aria-label="What has to happen?">${safe(quick)}</textarea><div><button class="btn main small">Add</button><button class="btn small" type="button" data-noquick>Cancel</button><button class="btn bare small" type="button" data-full>More fields</button></div></form>`;
 async function addQuick(form) {
@@ -77,15 +80,16 @@ async function addQuick(form) {
 }
 
 function listing() {
-  const open = items().filter(passes()), fits = passes(), closed = data.backlog.closed.filter(c => fits(plainClosed(c)));
-  const stages = [["all", "Open", open.length], ...LANES.map(([id, title, fit]) => [id, title, open.filter(fit).length]), ["closed", "Finished", closed.length]];
-  const list = look.stage === "closed" ? closed.slice(0, LISTED) : inOrder(inStage(open));
-  const row = look.stage === "closed" ? c => `<tr data-open="${safe(c.id)}"><td class="id">${safe(c.id)}</td><td class="what">${safe(closedText(c))}</td><td>${kindOf(c.type)}</td><td class="id">${safe(c.date)}</td><td><span class="tag">${safe(upper(c.result))}</span></td></tr>`
+  const open = items().filter(passes()), fits = passes(), closed = data.backlog.closed.filter(c => fits(plainClosed(c))), gone = data.backlog.dropped.filter(c => fits(plainClosed(c))), ends = look.stage === "dropped" ? gone : closed;
+  const stages = [["all", "Open", open.length], ...LANES.map(([id, title, fit]) => [id, title, open.filter(fit).length]), ["closed", "Finished", closed.length], ["dropped", "Dropped", gone.length]];
+  const list = isEnd(look.stage) ? ends.slice(0, LISTED) : inOrder(inStage(open));
+  const row = isEnd(look.stage) ? c => `<tr data-open="${safe(c.id)}"><td class="id">${safe(c.id)}</td><td class="what">${safe(closedText(c))}</td><td>${kindOf(c.type)}</td><td class="id">${safe(c.date)}</td><td>${c.result === "dropped" ? safe(c.reason) : `<span class="tag">${safe(upper(c.result))}</span>`}</td></tr>`
     : i => `<tr data-open="${safe(i.id)}" class="${i.moving ? "wait" : ""}"><td class="id">${safe(i.id)}</td><td class="what">${safe(i.text)}${i.after.length ? `<div class="meta">After ${safe(i.after.join(", "))}</div>` : ""}</td><td>${pick(i, "type", i.type)}</td><td>${pick(i, "priority", i.priority)}</td><td>${pick(i, "state", i.status)}</td><td class="id">${safe(nameOf({name: whoOf(i) || "Anyone"}))}</td></tr>`;
-  const heads = look.stage === "closed" ? ["", "Item", "Category", "Closed", "Result"] : ["", "Item", "Category", "Priority", "Stage", "Who"];
-  return `<div id="listing"><div style="margin-bottom:12px">${segments(stages, look.stage, "status", "Stage")}</div>${list.length ? `<table class="items"><thead><tr>${heads.map(h => `<th scope="col">${h || '<span class="unseen">Number</span>'}</th>`).join("")}</tr></thead><tbody>${list.map(row).join("")}</tbody></table>${look.stage === "closed" && closed.length > LISTED ? `<p class="meta">The newest ${LISTED} of ${closed.length}. Filter to find older ones.</p>` : ""}` : `<p class="none">${filtered() ? "Nothing fits the filters." : "Nothing here yet."}</p>`}</div>`;
+  const heads = isEnd(look.stage) ? ["", "Item", "Category", look.stage === "dropped" ? "Dropped" : "Closed", look.stage === "dropped" ? "Why" : "Result"] : ["", "Item", "Category", "Priority", "Stage", "Who"];
+  return `<div id="listing"><div style="margin-bottom:12px">${segments(stages, look.stage, "status", "Stage")}</div>${list.length ? `<table class="items"><thead><tr>${heads.map(h => `<th scope="col">${h || '<span class="unseen">Number</span>'}</th>`).join("")}</tr></thead><tbody>${list.map(row).join("")}</tbody></table>${isEnd(look.stage) && ends.length > LISTED ? `<p class="meta">The newest ${LISTED} of ${ends.length}. Filter to find older ones.</p>` : ""}` : `<p class="none">${filtered() ? "Nothing fits the filters." : "Nothing here yet."}</p>`}</div>`;
 }
 
+const dropping = (item, lose) => ({title: `Drop ${item.id}?`, text: `${item.text.slice(0, 160).replace(/[.\s]*$/, ".")} It goes to the hidden list Dropped. Agents leave it alone, and can look it up with your reason. ${lose}`, field: "Why not, or why not now? (may stay empty)", button: "Drop it"});
 const taking = i => i.status === "in progress" && i.agent && i.agent !== "owner" ? i.agent : "";
 async function moveItem(id, lane, near = {}, {silent} = {}) {
   const item = itemOf(id), from = item && laneOf(item);
@@ -94,12 +98,14 @@ async function moveItem(id, lane, near = {}, {silent} = {}) {
   const lose = busy ? `${busy} works on this now and loses its claim. Tell that agent to stop too.` : "";
   if (lane !== from) {
     body.state = lane === "closed" ? "done" : lane;
-    const question = lane === "closed" ? {title: `Close ${id} as finished?`, text: `${item.text.slice(0, 160)}. ${lose}`, button: "Close it"} : lane === "in progress" && !busy ? {title: `Work on ${id} yourself?`, text: "It is then yours, and agents leave it alone.", button: "I do it"} : busy ? {title: `Take ${id} from ${busy}?`, text: lose, button: "Take it"} : null;
-    if (question && !silent && !await asked(question)) return backlog();
+    const question = lane === "dropped" ? dropping(item, lose) : lane === "closed" ? {title: `Close ${id} as finished?`, text: `${item.text.slice(0, 160)}. ${lose}`, button: "Close it"} : lane === "in progress" && !busy ? {title: `Work on ${id} yourself?`, text: "It is then yours, and agents leave it alone.", button: "I do it"} : busy ? {title: `Take ${id} from ${busy}?`, text: lose, button: "Take it"} : null;
+    const said = question && !silent ? await asked(question) : {};
+    if (!said) return backlog();
+    if (said.reason) body.reason = said.reason;
     if (busy) body.take_over = true;
   }
-  const undo = busy || lane === "closed" || lane === from || silent ? null : () => moveItem(id, from, {}, {silent: true}).then(() => item.reason && from === "on hold" ? act("/api/item", {id, state: "on hold", reason: item.reason}, "Undone") : null);
-  await send(id, body, {status: body.state === "done" ? item.status : body.state || item.status, agent: body.state === "in progress" ? "owner" : lane === from ? item.agent : ""}, near, lane === from ? `${id} moved` : `${id}: ${STATES[body.state].toLowerCase()}`, undo);
+  const undo = busy || isEnd(lane) || lane === from || silent ? null : () => moveItem(id, from, {}, {silent: true}).then(() => item.reason && from === "on hold" ? act("/api/item", {id, state: "on hold", reason: item.reason}, "Undone") : null);
+  await send(id, body, {status: isEnd(lane) ? item.status : body.state || item.status, agent: body.state === "in progress" ? "owner" : lane === from ? item.agent : ""}, near, lane === from ? `${id} moved` : `${id}: ${STATES[body.state].toLowerCase()}`, undo);
 }
 async function send(id, body, patch, near, done, undo) {
   const before = data.backlog.items;
@@ -121,7 +127,8 @@ async function change(choice) {
   const lose = busy ? `${busy} works on this now and loses its claim. Tell that agent to stop too.` : "";
   const question = field !== "state" ? null
     : value === "on hold" ? {title: `Put ${id} on hold?`, text: lose || "Agents leave it alone until you approve it again.", field: "Why? (may stay empty)", button: "Put on hold"}
-    : value === "done" || value === "dropped" ? {title: value === "done" ? `Close ${id} as finished?` : `Drop ${id}?`, text: `${item.text.slice(0, 160)}. It moves to the finished items. ${lose}`, button: value === "done" ? "Close it" : "Drop it"}
+    : value === "dropped" ? dropping(item, lose)
+    : value === "done" ? {title: `Close ${id} as finished?`, text: `${item.text.slice(0, 160)}. It moves to the finished items. ${lose}`, button: "Close it"}
     : value === "in progress" ? {title: `Work on ${id} yourself?`, text: lose || "It is then yours, and agents leave it alone.", button: "I do it"}
     : busy ? {title: `Take ${id} from ${busy}?`, text: lose, button: "Take it"} : null;
   if (question) {
@@ -148,12 +155,12 @@ function slotAt(lane, at, id) {
   if (!lane) return slot.remove();
   lane.classList.add("over");
   const next = cardsIn(lane, id)[at], body = lane.querySelector(":scope>div");
-  if (lane.dataset.stage === "closed") body.prepend(slot);
+  if (isEnd(lane.dataset.stage)) body.prepend(slot);
   else if (next) next.before(slot); else body.append(slot);
 }
 function land(id, lane, at) {
   const item = itemOf(id), list = cardsIn(lane, id), stage = lane.dataset.stage;
-  const near = stage === "closed" ? {} : nearest(list, at, item.priority), own = [...lane.querySelectorAll(".ticket")].findIndex(t => t.dataset.open === id);
+  const near = isEnd(stage) ? {} : nearest(list, at, item.priority), own = [...lane.querySelectorAll(".ticket")].findIndex(t => t.dataset.open === id);
   const wanted = list[at - 1] && RANKS.indexOf(list[at - 1].dataset.rank) > rank(item) || list[at] && RANKS.indexOf(list[at].dataset.rank) < rank(item);
   if (laneOf(item) === stage && own === at) return backlog();
   moveItem(id, stage, near).then(() => { if (wanted && laneOf(item) === stage) toast("The order counts within one priority. Change the priority to move it further."); });
@@ -267,7 +274,7 @@ const ITEM_STEPS = {add: "added it", delete: "deleted it", approve: "approved it
 const historyOf = events => events.length ? `<section><h3>History</h3><ul class="steps">${events.map(e => `<li><time>${clock(e.t)}</time><span><b>${safe(nameOf({name: e.who}))}</b> ${ITEM_STEPS[e.k] || safe(e.k)} ${e.k === "add" ? "" : safe(e.x)}</span></li>`).join("")}</ul></section>` : "";
 function drawItem(force) {
   if (opened?.kind !== "item") return;
-  const box = byId("drawer"), i = itemOf(opened.id), c = data.backlog.closed.find(x => x.id === opened.id);
+  const box = byId("drawer"), i = itemOf(opened.id), c = endedItem(opened.id);
   if (!force && (holding || edits || box.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
   const scroll = box.querySelector(".body")?.scrollTop || 0, spot = box.contains(document.activeElement) ? Object.entries(document.activeElement.dataset)[0] : null;
   let html = "";
@@ -276,7 +283,7 @@ function drawItem(force) {
   if (!i) {
     edits = null;
     const [text, checked] = c.summary.split(" Checked: ");
-    html = `${head(c.id, `<span class="tag">${safe(upper(c.result))}</span>`)}<div class="body"><section><p style="font-size:15px">${safe(text)}</p></section><div class="box"><div class="line">${kindOf(c.type)}<span class="id">Closed ${safe(c.date)}</span></div>${checked ? `<div><b>Checked:</b> ${safe(checked)}</div>` : ""}${c.reason ? `<div class="meta">${safe(c.reason)}</div>` : ""}</div>${historyOf(opened.events)}</div>${isLive ? `<footer><button class="btn" data-again="${safe(c.id)}">Open again as a new item</button><span class="grow"></span>${removeButton("item", c.id, c.id)}</footer>` : ""}`;
+    html = `${head(c.id, `<span class="tag">${safe(upper(c.result))}</span>`)}<div class="body"><section><p style="font-size:15px">${safe(text)}</p></section><div class="box"><div class="line">${kindOf(c.type)}<span class="id">${c.result === "dropped" ? "Dropped" : "Closed"} ${safe(c.date)}</span></div>${c.where ? `<div><b>Where:</b> ${safe(c.where)}</div>` : ""}${c.done_when.length ? `<div><b>Finished when:</b> ${safe(c.done_when.join("; "))}</div>` : ""}${c.why ? `<div><b>Why dropped:</b> ${safe(c.why)}</div>` : ""}${checked ? `<div><b>Checked:</b> ${safe(checked)}</div>` : ""}${c.reason ? `<div class="meta">${safe(c.reason)}</div>` : ""}</div>${historyOf(opened.events)}</div>${isLive ? `<footer><button class="btn" data-again="${safe(c.id)}">${c.result === "dropped" ? "Bring back" : "Open again as a new item"}</button><span class="grow"></span>${removeButton("item", c.id, c.id)}</footer>` : ""}`;
   } else {
     const agent = agentOf(i), e = edits || {}, off = isLive ? "" : "disabled", value = name => e[name] ?? {summary: i.text, where: i.where === "not said" ? "" : i.where, done_when: i.done_when.join("\n"), to: i.to}[name];
     const people = [...new Set(["anyone", i.to, ...crew.agents.filter(a => !a.away).map(a => a.name)])], after = i.after.map(id => `<button class="link" data-open="${safe(id)}">${safe(id)}</button>`).join(", ");
@@ -317,11 +324,12 @@ async function saveItem() {
   drawItem(true);
 }
 const removeButton = (kind, name, label) => isLive ? `<button class="btn bare danger" data-remove="${safe(name)}" data-kind="${kind}" title="Delete" aria-label="Delete ${safe(label)}">${icon("cleanup")}</button>` : "";
+const FOR_GOOD = "It is gone for good: the text is not kept, and agents cannot find it. Choose the stage Dropped instead when they may look it up later.";
 const PUT_BACK = "You can put it back from Knowledge, Deleted, for 30 days.";
 async function removeThing(kind, name) {
-  const item = kind === "item" && itemOf(name), busy = item ? taking(item) : "", shown = kind === "item" ? item?.text || closedText(data.backlog.closed.find(c => c.id === name) || {summary: ""}) : kind in SHELF_OF ? data.knowledge[SHELF_OF[kind]].find(k => (k.key || k.name) === name) : null;
+  const item = kind === "item" && itemOf(name), busy = item ? taking(item) : "", shown = kind === "item" ? item?.text || closedText(endedItem(name) || {summary: ""}) : kind in SHELF_OF ? data.knowledge[SHELF_OF[kind]].find(k => (k.key || k.name) === name) : null;
   const title = kind === "item" ? name : shown?.what || shown?.subject || name, more = kind === "item" ? `${shown.length > 200 ? `${shown.slice(0, 200)}…` : shown.replace(/[.\s]*$/, ".")} ` : kind === "model" ? "When it works here again, it counts as new and gets a check. " : "";
-  if (!await asked({title: `Delete ${title.slice(0, 90)}?`, text: `${more}${busy ? `${busy} works on this now and loses its claim. Tell that agent to stop too. ` : ""}${PUT_BACK}`, button: "Delete", danger: true})) return;
+  if (!await asked({title: `Delete ${title.slice(0, 90)}?`, text: `${more}${busy ? `${busy} works on this now and loses its claim. Tell that agent to stop too. ` : ""}${kind === "item" ? FOR_GOOD : PUT_BACK}`, button: kind === "item" ? "Delete for good" : "Delete", danger: true})) return;
   const made = await act("/api/delete", {kind, name, take_over: !!busy}, "", value => act("/api/restore", {id: value.said.undo}));
   if (made && kind === "item" && opened?.id === name) { edits = null; closeDrawer(true); }
 }

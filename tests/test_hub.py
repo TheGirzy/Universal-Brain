@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import sys
 import time
@@ -185,29 +186,64 @@ class Page(Project):
         places = [code.index(f'["{stage}"') for stage in ("open", "approved", "on hold", "in progress")]
         self.assertEqual(places, sorted(places))
 
-    def test_the_owner_deletes_items_and_can_put_them_back(self):
-        item, taken, closed = self.add("Secret plan", "--approved"), self.add("Busy", "--approved"), self.add("Ready", "--approved")
+    def everywhere(self):
+        return [p.relative_to(self.root).as_posix() for p in (self.root / "Brain").rglob("*") if p.is_file() and p.suffix not in (".py", ".pyc") and re.search("Secret (?:plan|busy|ready|news)", p.read_text(encoding="utf-8", errors="ignore"))]
+
+    def test_a_deleted_item_is_gone_for_good(self):
+        item, taken, closed = self.add("Secret plan", "--approved"), self.add("Secret busy", "--approved"), self.add("Secret ready", "--approved")
         self.good("start", taken, "--agent", "a")
         self.good("start", closed, "--agent", "a")
-        self.good("done", closed, "--agent", "a", "--summary", "Old news")
+        self.good("done", closed, "--agent", "a", "--summary", "Secret news")
+        self.put(f"Brain/work/{closed}-secret-ready/notes.md", "How the hidden thing was made\n")
+        self.assertIn("hidden thing", self.good("recall", "hidden", "thing"))
         gone = self.sent("/api/delete", kind="item", name=item)
-        self.assertNotIn("Secret plan", self.text("Brain/BACKLOG.md") + self.text("Brain/BACKLOG-DONE.md"))
-        self.assertNotIn(item, [i["id"] for i in gone["state"]["backlog"]["items"] + gone["state"]["backlog"]["closed"]])
+        self.assertNotIn(item, [i["id"] for i in gone["state"]["backlog"]["items"] + gone["state"]["backlog"]["closed"] + gone["state"]["backlog"]["dropped"]])
+        self.assertEqual(gone["state"]["knowledge"]["deleted"], [])
         code, out = self.ask("/api/delete", {"kind": "item", "name": taken})
         self.assertEqual(code, 400)
         self.assertIn("taken by a", out)
         self.sent("/api/delete", kind="item", name=taken, take_over=True)
         self.assertIn("Nobody", self.good("active"))
-        old = self.sent("/api/delete", kind="item", name=closed)
-        self.assertNotIn("Old news", self.text("Brain/BACKLOG-DONE.md"))
-        self.assertIn("nothing recorded", self.good("recall", "deleted"))
+        self.sent("/api/delete", kind="item", name=closed)
+        self.assertEqual(self.everywhere(), [])
+        self.assertNotIn("Secret", self.ask("/api/state")[1] + self.ask("/api/agents")[1] + self.ask(f"/api/history/{item}")[1])
+        for asked in (("recall", "secret", "deleted"), ("recall", "hidden", "thing")):
+            self.assertIn("nothing recorded", self.good(*asked))
+        self.assertIn("Nothing", self.good("dropped"))
         self.good("check")
         self.assertEqual(self.ask("/api/delete", {"kind": "item", "name": closed})[0], 400)
-        back = self.sent("/api/restore", id=gone["said"]["undo"])
-        self.assertIn("Secret plan", [i["text"] for i in back["state"]["backlog"]["items"]])
-        self.assertEqual([i["status"] for i in back["state"]["backlog"]["items"]], ["approved"])
-        self.assertIn("Old news", [i["summary"] for i in self.sent("/api/restore", id=old["said"]["undo"])["state"]["backlog"]["closed"]])
+
+    def test_a_deletion_by_mistake_is_undone_at_once(self):
+        item = self.add("Keep me", "--approved", "--done-when", "it works")
+        gone = self.sent("/api/delete", kind="item", name=item)
+        back = self.sent("/api/restore", id=gone["said"]["undo"])["state"]["backlog"]["items"]
+        self.assertEqual([(i["text"], i["status"], i["done_when"]) for i in back], [("Keep me", "approved", ["it works"])])
+        self.assertEqual(self.ask("/api/restore", {"id": gone["said"]["undo"]})[0], 400)
         self.assertEqual(self.ask("/api/restore", {"id": "../../project"})[0], 400)
+
+    def test_a_dropped_item_has_its_own_list_and_comes_back_whole(self):
+        item, ready = self.add("Fishing with a net", "--done-when", "a fish is caught"), self.add("Ready", "--approved")
+        self.sent("/api/item", id=item, where="the lake")
+        self.good("start", ready, "--agent", "a")
+        self.good("done", ready, "--agent", "a", "--summary", "It is made")
+        log = self.sent("/api/item", id=item, state="dropped", reason="maybe next year")["state"]["backlog"]
+        self.assertEqual(([c["id"] for c in log["closed"]], log["closed_total"], log["items"]), ([ready], 1, []))
+        self.assertEqual([(d["id"], d["summary"], d["where"], d["done_when"], d["reason"]) for d in log["dropped"]], [(item, "Fishing with a net", "the lake", ["a fish is caught"], "maybe next year")])
+        made = self.sent("/api/again", id=item)
+        log = made["state"]["backlog"]
+        self.assertEqual([(i["text"], i["where"], i["done_when"], i["status"]) for i in log["items"]], [("Fishing with a net", "the lake", ["a fish is caught"], "open")])
+        self.assertEqual(log["dropped"], [])
+        self.good("check")
+
+    def test_the_code_map_shows_that_it_is_loading(self):
+        pages, looks = (self.text(f"Brain/tools/hub_page/{name}") for name in ("code_map.js", "style.css"))
+        self.assertRegex(pages, r"innerHTML = `<div class=\"loading\"[^`]*\$\{SPIN\}")
+        self.assertRegex(looks, r"\.spin\{[^}]*animation:turn")
+        self.assertIn("@keyframes turn{to{transform:rotate(1turn)}}", looks)
+
+    def test_the_dropped_lane_is_hidden_until_it_is_asked_for(self):
+        self.assertRegex(self.text("Brain/tools/hub_page/app.js"), r"const look = \{[^}]*dropped: false")
+        self.assertIn("look.dropped ?", self.text("Brain/tools/hub_page/board.js"))
 
     def test_the_owner_deletes_knowledge_and_can_put_it_back(self):
         self.put("Brain/LESSONS.md", self.text("Brain/LESSONS.md").rstrip() + "\n| 2027-01-02 | New lesson | do a | 1 | x |\n| 2027-01-01 | Old \\| lesson | do b | 1 | y |\n")

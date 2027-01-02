@@ -50,6 +50,7 @@ document.addEventListener("click", event => {
     if (d.approve) { b.disabled = true; return act("/api/approve", {ids: [d.approve]}, `${d.approve} is approved`, () => moveItem(d.approve, "open", {}, {silent: true})).then(() => drawItem(true)); }
     if ("all" in d) { const ids = needsYes().filter(d.all === "every" ? () => true : passes()).map(i => i.id); return asked({title: `Approve ${ids.length} items?`, text: "Agents may then start on all of them.", button: "Approve"}).then(yes => yes && act("/api/approve", {ids}, `${ids.length} items are approved`)); }
     if (d.layout) { look.layout = d.layout; kept.set("brain-layout", d.layout); return backlog(); }
+    if ("dropped" in d) { look.dropped = !look.dropped; backlog(); return look.dropped ? document.querySelector('.lane[data-stage="dropped"]')?.scrollIntoView({inline: "nearest"}) : undefined; }
     if (d.category) { look.type = d.category; return backlog(); }
     if (d.status) { look.stage = d.status; return backlog(); }
     if (d.list) return toList(d.list);

@@ -31,7 +31,7 @@ NOTES = 40
 NOTE_AGE = 86400
 MOVED_KEPT = 14 * 86400
 SHARED = ("task", "agent", "session", "files", "since", "before", "computer")
-READS = ("next", "waiting", "active", "check")
+READS = ("next", "waiting", "dropped", "active", "check")
 RISKY = ("start", "files")
 
 

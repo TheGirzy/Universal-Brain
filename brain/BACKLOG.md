@@ -14,6 +14,7 @@ Only open items. Finished ones are in [BACKLOG-DONE.md](BACKLOG-DONE.md). Use th
 | Start, and claim the files | `start <id> --agent <you> --files 'src/login/**' docs/login.md` |
 | More files | `files <id> --agent <you> <paths>` |
 | Finished | `done <id> --agent <you> --summary '...'`, also `--result dropped` or `--result 'kept as feature'` with `--reason '...'` |
+| Was this idea dropped before, and why? | `dropped <words>` |
 | Not finished | `stop <id> --agent <you> --left '...'` |
 | Who does what | `active` |
 
