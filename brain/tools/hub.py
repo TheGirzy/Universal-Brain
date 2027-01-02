@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import date
@@ -20,15 +21,17 @@ from socketserver import TCPServer
 
 import activity
 import autonomy
+import code_links
 import code_map
 import env_log
 import options
 import share
 import pipelines
 import skills
+import trash
 import updater
-from backlog import BY, CELLS, CHOICES, DONE, DONE_WHEN, OPEN, PRIORITIES, STATUS, SUMMARY, TAKEN, TYPES, WHERE, Backlog, assigned, awaited, bare, covers, rows
-from common import ROOT, config, locked, main_root, read_json, state_dir, write
+from backlog import BY, CELLS, CHOICES, DONE, DONE_WHEN, OPEN, PRIORITIES, STATUS, SUMMARY, TAKEN, TYPES, WHERE, Backlog, assigned, awaited, bare, covers, is_deleted, rows
+from common import ROOT, config, locked, main_root, paths_of, read_json, state_dir, write
 
 PAGE = "Brain/Hub.html"
 HERE = Path(__file__).resolve().parent
@@ -39,8 +42,11 @@ SNAPSHOT = 600
 START_WAIT = 20
 CONTACT = 65
 RECENT = 1000
+LOOK_AGAIN = 3
+SAME_PLACE = 12
+REST = 15
 LONGEST = 4000
-SCRIPTS = ("code_map.js", "app.js", "board.js", "agents.js", "pages.js", "start.js")
+SCRIPTS = ("app.js", "code_map.js", "board.js", "agents.js", "pages.js", "start.js")
 PAGE_PARTS = ("hub.html", "hub_page/style.css", *(f"hub_page/{name}" for name in SCRIPTS))
 
 
@@ -159,9 +165,12 @@ def ready(root):
             webbrowser.open(address(root))
 
 
-def table(root, name, size):
-    text = env_log.read(root / name)
-    return [c for c in env_log.table(text) if len(c) >= size]
+def keyed(root, kind):
+    return [(k, c) for k, c in zip(trash.keys(root, kind), env_log.table(env_log.read(root / trash.TABLES[kind][0]))) if len(c) >= 3]
+
+
+def about(root, name):
+    return skills.front(root / "Brain/skills" / name / "SKILL.md").get("description", "").strip("\"'")
 
 
 def item(row):
@@ -185,7 +194,7 @@ def backlog_facts(root):
     active = [{"id": i, "agent": c["agent"], "since": c["since"], "sign": f"{c['sign']:%Y-%m-%d %H:%M}", "files": c["files"][:12], "away": bool(log.away(c))} for i, c in log.active().items()]
     memory = log.memory()
     opened = [item(r) for r in sorted((r for r in rows(log.read(OPEN)) if len(r) == CELLS), key=lambda r: log.turn(r, memory))]
-    closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4]), "reason": plain(r[5])} for r in rows(log.read(DONE)) if len(r) == 6]
+    closed = [{"id": r[0], "type": r[1], "result": r[2], "date": r[3], "summary": plain(r[4]), "reason": plain(r[5])} for r in rows(log.read(DONE)) if len(r) == 6 and not is_deleted(r)]
     closed.sort(key=lambda r: r["date"], reverse=True)
     return {"choices": {"type": TYPES, "priority": PRIORITIES, "state": CHOICES}, "active": active, "items": opened, "closed": closed[:RECENT], "closed_total": len(closed)}
 
@@ -200,12 +209,13 @@ def agents_now(root, watch):
 def knowledge(root):
     known_skills, roles = skills.entries(root)
     managed = updater.installed(root).get("files", {})
-    return {"lessons": [{"date": c[0], "what": plain(c[1]), "do": plain(c[2]), "seen": c[3] if len(c) > 3 else ""} for c in table(root, "Brain/LESSONS.md", 3)],
-            "decisions": [{"date": c[0], "subject": plain(c[1]), "decision": plain(c[2]), "why": plain(c[3]) if len(c) > 3 else ""} for c in table(root, "Brain/decisions/DECISIONS.md", 3)],
-            "skills": [{"name": n, "text": f.get("description", "").strip("\"'"), "own": f"Brain/skills/{n}/SKILL.md" not in managed} for n, f in known_skills.items()],
+    return {"lessons": [{"key": k, "date": c[0], "what": plain(c[1]), "do": plain(c[2]), "seen": c[3] if len(c) > 3 else ""} for k, c in keyed(root, "lesson")],
+            "decisions": [{"key": k, "date": c[0], "subject": plain(c[1]), "decision": plain(c[2]), "why": plain(c[3]) if len(c) > 3 else ""} for k, c in keyed(root, "decision")],
+            "skills": [{"name": n, "text": f.get("description", "").strip("\"'"), "own": f"Brain/skills/{n}/SKILL.md" not in managed} for n, f in known_skills.items()]
+            + [{"name": n, "text": about(root, n), "own": f"Brain/skills/{n}/SKILL.md" not in managed, "off": True} for n in paths_of(root, "skills_off") if (root / "Brain/skills" / n / "SKILL.md").is_file()],
             "roles": [{"name": n, "text": f.get("description", "").strip("\"'"), "own": f"Brain/roles/{n}.md" not in managed} for n, f in roles.items()],
             "pipelines": [{"name": n, "text": f["description"], "use": pipelines.usage(n, f)} for n, f in pipelines.readable(root).items()],
-            "models": [{"name": n, "values": v} for n, v in env_log.history(root).items()]}
+            "models": [{"name": n, "values": v} for n, v in env_log.history(root).items()], "deleted": trash.listed(root)}
 
 
 def runs(root):
@@ -288,9 +298,76 @@ def approve(root, ids):
     return by_owner(root, "approve", *ids)
 
 
+def delete(root, given):
+    kind, name = given.get("kind"), given.get("name")
+    if kind == "item":
+        log = Backlog(root)
+        here = next((r for r in rows(log.read(OPEN)) if r[0] == name and len(r) == CELLS), None)
+        gone = next((r for r in rows(log.read(DONE)) if r[0] == name and len(r) == 6 and not is_deleted(r)), None)
+        if not here and not gone:
+            raise ValueError(f"{name} is not on the backlog")
+        said = by_owner(root, "delete", name, *(["--take-over"] if given.get("take_over") is True else []))
+        kept = trash.keep(root, kind, plain(bare(here[SUMMARY]) if here else gone[4]), row=here or gone, open=bool(here))
+        return {"text": f"{name} is deleted{said.partition('brings it back')[2]}", "undo": kept}
+    kept = trash.drop(root, kind, name)
+    if kind in ("skill", "role"):
+        skills.sync(root)
+    named = trash.still_named(root, name) if kind in trash.PLACES else []
+    return {"text": "Deleted" + (f". Still named in {', '.join(named[:3])}" if named else ""), "undo": kept}
+
+
+def restore(root, ident):
+    entry = trash.load(root, ident)
+    if entry["kind"] == "item":
+        row = entry["row"]
+        if entry["open"]:
+            state = row[STATUS] if row[STATUS].startswith("on hold") or row[STATUS] == "waits for owner" else "open"
+            wanted = [f"--done-when={c}" for found in DONE_WHEN.findall(row[SUMMARY]) for c in found.split("; ")]
+            said = by_owner(root, "add", f"--summary={plain(bare(row[SUMMARY]))}", f"--type={row[1]}", f"--priority={row[2]}", f"--where={plain(row[WHERE])}", f"--by={row[BY]}", f"--state={state}",
+                            *wanted, *([] if state != "open" or row[STATUS] == "open" else ["--approved"])).splitlines()[0]
+            said = f"{said.split()[0]} is back, with a new number"
+        else:
+            made = by_owner(root, "add", f"--summary={plain(row[4])}", f"--type={row[1]}", "--priority=low", "--where=not said", "--by=owner").split()[0]
+            by_owner(root, "change", made, f"--state={'dropped' if row[2] == 'dropped' else 'done'}", "--reason=put back by the owner")
+            said = f"{made} is back in the finished items, with a new number"
+    else:
+        trash.bring_back(root, entry)
+        if entry["kind"] in ("skill", "role"):
+            skills.sync(root)
+        said = "It is back"
+    trash.forget(root, ident)
+    return said
+
+
+def switch_skill(root, name, on):
+    if not isinstance(name, str) or not (root / "Brain/skills" / name / "SKILL.md").is_file() or not skills.NAME.fullmatch(name):
+        raise ValueError(f"there is no skill {name}")
+    if name in skills.GATES and not on:
+        raise ValueError(f"The rules of the Brain need {name}, so it stays on")
+    options.switch_skill(name, on, root)
+    skills.sync(root)
+    return f"{name} is {'on' if on else 'off'}"
+
+
 def update_now(root):
     done = subprocess.run([sys.executable, tool(root), "update"], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace")
     return (done.stdout or done.stderr).strip()
+
+
+class Index:
+    def __init__(self, root):
+        self.root, self.lock, self.links, self.mark, self.looked, self.took = root, threading.Lock(), None, "", 0.0, 0.0
+
+    def fresh(self, renew=False):
+        with self.lock:
+            begin = time.time()
+            if not self.links or renew and begin - self.looked > max(LOOK_AGAIN, REST * self.took):
+                scanned = code_map.scan(self.root)
+                mark = code_map.mark(self.root)
+                if mark != self.mark or not self.links:
+                    self.links, self.mark = code_map.Map(self.root, scanned).linked(), mark
+                self.looked, self.took = time.time(), time.time() - begin
+            return self.links, self.mark
 
 
 class Server(ThreadingHTTPServer):
@@ -307,6 +384,7 @@ class Server(ThreadingHTTPServer):
         self.seen, self.used, self.refreshed = 0.0, time.time(), 0.0
         self.names = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
         self.work, self.watch = threading.Lock(), activity.Watch(root)
+        self.index = Index(root)
 
 
 class Answer(BaseHTTPRequestHandler):
@@ -363,10 +441,26 @@ class Answer(BaseHTTPRequestHandler):
             return self.send(200, part(self.agents, {}))
         if path.startswith("/api/history/"):
             return self.send(200, {"events": activity.history(self.server.root, path.rsplit("/", 1)[1])})
-        if path == "/api/code":
-            with self.server.work:
-                return self.send(200, code_map.Map(self.server.root).data())
+        if path.startswith("/api/code"):
+            return self.code(path[len("/api/code"):], {k: v[0] for k, v in urllib.parse.parse_qs(query).items()})
         return self.send(404, {"error": "not here"})
+
+    def code(self, what, given):
+        index = self.server.index
+        try:
+            if what == "/mark":
+                return self.send(200, {"mark": index.fresh(renew=True)[1]})
+            links, mark = index.fresh(renew=not what)
+            found = {"": lambda: {"map": code_links.atlas(links), "mark": mark}, "/find": lambda: {"hits": code_links.search(links, given.get("q", "")[:300])},
+                     "/way": lambda: code_links.way(links, given.get("a", ""), given.get("b", "")), "/part": lambda: code_links.detail(links, given.get("path", ""), int(given["n"]) if "n" in given else None)}.get(what)
+        except ValueError as error:
+            return self.send(400, {"error": str(error)})
+        if not found:
+            return self.send(404, {"error": "not here"})
+        try:
+            return self.send(200, found())
+        except ValueError as error:
+            return self.send(400, {"error": str(error)})
 
     def do_POST(self):
         if not self.allowed(self.headers.get("X-Hub-Key")):
@@ -408,6 +502,12 @@ class Answer(BaseHTTPRequestHandler):
                 return again(root, given.get("id"))
             if self.path == "/api/add":
                 return add(root, given)
+            if self.path == "/api/delete":
+                return delete(root, given)
+            if self.path == "/api/restore":
+                return restore(root, given.get("id"))
+            if self.path == "/api/skill":
+                return switch_skill(root, given.get("name"), given.get("on") is True)
             if self.path == "/api/update":
                 return update_now(root)
         return None
@@ -438,11 +538,15 @@ def care(server):
 
 
 def serve(root):
-    server = None
-    for port in (facts(root).get("port") or 0, 0):
+    server, known = None, facts(root).get("port") or 0
+    for port in [known] * (SAME_PLACE if known else 0) + [0]:
+        alive = ask(root, "/api/alive")
+        if alive and alive["stamp"] == stamp(root):
+            return 0
         with contextlib.suppress(OSError, OverflowError):
             server = Server(root, port)
             break
+        time.sleep(0.25)
     if not server:
         return 1
     server.again = False

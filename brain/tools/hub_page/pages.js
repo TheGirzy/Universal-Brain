@@ -30,11 +30,14 @@ function home() {
 }
 
 const SHELVES = {lessons: ["Lessons", "What went wrong once and should not come back appears here."], decisions: ["Decisions", "Decisions that you make for later work appear here."], skills: ["Skills", "No skills."], roles: ["Roles", "No roles."],
-  pipelines: ["Pipelines", "Work that comes back the same way becomes a pipeline: fixed steps that every agent runs. Ask any agent to make one."], models: ["Models", "Each model or tool that works here is recorded, and a new model gets a check."]};
+  pipelines: ["Pipelines", "Work that comes back the same way becomes a pipeline: fixed steps that every agent runs. Ask any agent to make one."], models: ["Models", "Each model or tool that works here is recorded, and a new model gets a check."], deleted: ["Deleted", "What you delete stays here for 30 days, on this computer."]};
+const KIND_OF = {lessons: "lesson", decisions: "decision", skills: "skill", roles: "role", pipelines: "pipeline", models: "model"};
 function knowledge() {
-  const k = data.knowledge, page = byId("knowledge"), own = list => [...list].sort((a, b) => b.own - a.own), made = s => s.own ? `<span class="tag go">Made here</span>` : "";
-  const shelf = {lessons: k.lessons.map(l => [l.what, l.do, `<span class="id">${safe(l.date)}</span>`]), decisions: k.decisions.map(d => [d.subject, [d.decision, d.why].filter(Boolean).join(" Why: "), `<span class="id">${safe(d.date)}</span>`]), skills: own(k.skills).map(s => [s.name, s.text, made(s)]), roles: own(k.roles).map(s => [s.name, s.text, made(s)]),
-    pipelines: (k.pipelines || []).map(p => [p.name, p.text, ""]), models: k.models.map(m => [m.name, m.values.join(", "), ""])};
+  const k = data.knowledge, page = byId("knowledge"), own = list => [...list].sort((a, b) => b.own - a.own), made = s => s.own ? `<span class="tag go">Made here</span>` : "", drop = (shelf, name, label) => removeButton(KIND_OF[shelf], name, label);
+  const turn = s => `<button class="switch" role="switch" aria-checked="${!s.off}" aria-label="Use the skill ${safe(s.name)}" title="${s.off ? "Agents leave this skill alone" : "Agents use this skill"}" data-skill="${safe(s.name)}" ${isLive ? "" : "disabled"}></button>`;
+  const shelf = {lessons: k.lessons.map(l => [l.what, l.do, `<span class="id">${safe(l.date)}</span>${drop("lessons", l.key, l.what)}`]), decisions: k.decisions.map(d => [d.subject, [d.decision, d.why].filter(Boolean).join(" Why: "), `<span class="id">${safe(d.date)}</span>${drop("decisions", d.key, d.subject)}`]), skills: own(k.skills).map(s => [s.name, s.text, `${made(s)}${turn(s)}${s.own ? drop("skills", s.name, s.name) : ""}`]), roles: own(k.roles).map(s => [s.name, s.text, `${made(s)}${s.own ? drop("roles", s.name, s.name) : ""}`]),
+    pipelines: (k.pipelines || []).map(p => [p.name, p.text, drop("pipelines", p.name, p.name)]), models: k.models.map(m => [m.name, m.values.join(", "), drop("models", m.name, m.name)]),
+    deleted: (k.deleted || []).map(d => [d.title, `${upper(d.kind === "item" ? "backlog item" : d.kind)}, deleted ${ago(d.at)}`, isLive ? `<button class="btn small" data-restore="${safe(d.id)}">Put back</button>` : ""])};
   if (!byId("learned")) {
     page.innerHTML = `<div class="split"><nav aria-label="Knowledge"></nav><div><input class="field seek" id="learned" type="search" placeholder="Search what the agents know" aria-label="Search what the agents know"><div id="shelf"></div></div></div>`;
     byId("learned").oninput = event => { look.learned = event.target.value; knowledge(); };
@@ -82,15 +85,14 @@ async function saveLimit(name) {
 
 let codeStarted = false;
 async function code() {
-  if (codeStarted) return;
-  const say = text => { byId("code").innerHTML = `<div class="view"><p class="lead">${text}</p></div>`; };
+  if (codeStarted) return C.data && requestDraw();
+  const say = text => { byId("code").innerHTML = `<div class="say"><p class="lead">${text}</p></div>`; };
   if (!isLive) return say("The map needs the live page. Start an agent in this project, or run <b>python Brain/tools/brain.py hub</b>.");
   codeStarted = true;
   say("Reading the code. The first time takes longest.");
   try {
-    const map = await call("/api/code");
-    if (!map.files.length) { codeStarted = false; return say("This project has no code that the map knows."); }
-    byId("code").innerHTML = `<div class="bar"><div id="crumbs"></div><label id="toggle"><input type="checkbox" id="showdev"> Show editor and test code</label><div id="searchbox"><input class="field" id="search" placeholder="Search a type, file or folder" aria-label="Search the code" autocomplete="off"><div id="results"></div></div></div><div class="map"><aside id="side"></aside><section id="stage"><svg id="svg" role="img" aria-label="Map of the code"><g id="vp"></g></svg><div id="legend"></div><div id="hint">Drag to move, wheel to zoom, double-click to open</div></section><aside id="info"></aside></div>`;
-    startCodeMap(map);
+    const fresh = await call("/api/code");
+    if (!fresh.map.files.length) { codeStarted = false; return say("This project has no code that the map knows."); }
+    startCode(fresh);
   } catch (error) { codeStarted = false; say(safe(fault(error))); }
 }

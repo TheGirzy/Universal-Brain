@@ -11,7 +11,8 @@ from pathlib import Path, PurePosixPath
 
 from common import ROOT, TOOL, git, paths_of, state_dir, write
 
-VERSION = 2
+VERSION = 3
+WITH_CALLS = 3
 MAX_BYTES = 1_000_000
 SPLIT = 40
 SKIP = {"Brain", ".claude", ".agents", ".codex", ".git", "node_modules", "vendor", "third_party", "Plugins", "Library", "Temp", "Logs", "obj", "bin",
@@ -66,6 +67,11 @@ BASES = re.compile(r"\b(?:extends|implements|with)\s+([\w<>, .]+)|\((?P<py>[\w.,
 GUID = re.compile(r"^guid:\s*([0-9a-f]{32})", re.M)
 HOLDS = re.compile(rb"m_Script: \{fileID: 11500000, guid: ([0-9a-f]{32})")
 HOLDERS = (".prefab", ".unity", ".asset")
+
+
+CALL = re.compile(r"(?<![\w$])([A-Za-z_]\w{2,})[ \t]*(?:<[\w<>\[\], .?]{0,80}>)?[ \t]*\(")
+TAG = re.compile(r"<([A-Z]\w{2,})")
+NOT_CALLED = set("if for foreach while switch catch using lock return function else new try with fixed await throw super this base sizeof typeof nameof when elif synchronized and not assert del yield lambda func def defined print".split())
 
 
 def blank(match):
@@ -176,6 +182,13 @@ def parsed(text, extension):
     used = {}
     for match in WORD.finditer(code):
         used[match[0]] = used.get(match[0], 0) + 1
+    heads = {(d[0], d[2]) for d in defs}
+    calls = defaultdict(list)
+    for pattern in (CALL, TAG) if language == "js" else (CALL,):
+        for match in pattern.finditer(code):
+            line = line_of(match.start(1))
+            if match[1] not in NOT_CALLED and (match[1], line) not in heads and line not in calls[match[1]][-1:]:
+                calls[match[1]].append(line)
     brought = set()
     if language == "py":
         for module, many, names, plain in IMPORTS.findall(code):
@@ -183,7 +196,7 @@ def parsed(text, extension):
             brought |= {module} | {f"{module}{'' if module.endswith('.') else '.'}{n}" for n in parts if n.isidentifier()} if module else {n for n in parts if n}
     elif language == "js":
         brought |= set(JS_IMPORTS.findall(text))
-    return {"language": language, "defs": defs, "used": used, "imports": sorted(brought), "loc": len(lines)}
+    return {"language": language, "defs": defs, "used": used, "calls": {w: n for w, n in calls.items() if n}, "imports": sorted(brought), "loc": len(lines)}
 
 
 def listed(root):
@@ -209,6 +222,13 @@ def load(root):
         return data["files"] if data["version"] == VERSION else {}
     except (OSError, ValueError, KeyError, TypeError):
         return {}
+
+
+def mark(root):
+    try:
+        return str(cache_file(root).stat().st_mtime_ns)
+    except OSError:
+        return ""
 
 
 def scan(root):
@@ -269,9 +289,9 @@ def role(kind, path):
 
 
 class Map:
-    def __init__(self, root=ROOT):
-        self.root = Path(root)
-        scanned = scan(self.root)
+    def __init__(self, root=ROOT, scanned=None):
+        self.root, self.calls = Path(root), None
+        scanned = scan(self.root) if scanned is None else scanned
         self.files = {n: v for n, v in scanned.items() if "defs" in v}
         self.holders = {n: v["holds"] for n, v in scanned.items() if v.get("holds")}
         self.system = systems(self.files)
@@ -283,6 +303,8 @@ class Map:
                 for spot in range(len(parts)):
                     self.places["/".join(parts[spot:])].add(name)
         self.brought = {n: self.resolve(n, v) for n, v in self.files.items()}
+        self.passing = {n for n in self.files if PurePosixPath(n).stem in PASSES_ON}
+        self.within = {}
         self.main = {n: [d for d in v["defs"] if not d[5]] or [[PurePosixPath(n).name, "script", 1, v["loc"], [], False]] for n, v in self.files.items()}
         self.links()
 
@@ -316,9 +338,16 @@ class Map:
     def reachable(self, brought):
         seen, edge = set(brought), set(brought)
         while edge:
-            edge = {m for e in edge if PurePosixPath(e).stem in PASSES_ON for m in self.brought[e]} - seen
+            edge = {m for e in edge if e in self.passing for m in self.brought[e]} - seen
             seen |= edge
         return seen
+
+    def reach(self, name, value):
+        if value is not self.files.get(name):
+            return self.reachable(self.resolve(name, value))
+        if name not in self.within:
+            self.within[name] = self.reachable(self.brought[name])
+        return self.within[name]
 
     def links(self):
         makers = defaultdict(set)
@@ -344,7 +373,7 @@ class Map:
     def choose(self, name, value, word, makers):
         family = [m for m in makers if self.files[m]["language"] == value["language"]]
         if value["language"] in ("py", "js"):
-            within = self.reachable(self.resolve(name, value))
+            within = self.reach(name, value)
             family = [m for m in family if m in within]
         if len(family) > 1:
             near = [m for m in family if PurePosixPath(m).parent == PurePosixPath(name).parent] or [m for m in family if self.system[m] == self.system[name]]
@@ -360,14 +389,20 @@ class Map:
             return []
         return [h for h, guids in self.holders.items() if found and found[1] in guids]
 
+    def linked(self):
+        if not self.calls:
+            from code_links import Links
+            self.calls = Links(self)
+        return self.calls
+
     def total(self):
         return f"{len(self.files)} files, {sum(len(v['defs']) for v in self.files.values())} definitions, {sum(map(len, self.uses.values()))} links"
 
-    def overview(self, limit=40):
+    def overview(self, limit=24):
         groups = defaultdict(list)
         for name, system in self.system.items():
             groups[system].append(name)
-        out = [f"Code map: {self.total()}. One part: `{TOOL} map <name, file or folder>`.", ""]
+        out = [f"Code map: {self.total()}. One part: `{TOOL} map <name, file or folder>`. A question: `{TOOL} map --ask <words>`.", ""]
         order = sorted(groups, key=lambda s: -len(groups[s]))
         for system in sorted(order[:limit]):
             members = groups[system]
@@ -429,6 +464,8 @@ class Map:
         out = []
         for d, n in hits[:8]:
             out.append(f"{d[1]} {d[0]}: {n}:{d[2]}-{d[3]}" + (f" (based on {', '.join(d[4])})" if d[4] else ""))
+            if len(hits) <= WITH_CALLS:
+                out += self.linked().around((n, self.files[n]["defs"].index(d)))
         if len(hits) > 8:
             out.append(f"and {len(hits) - 8} more; ask for a longer name")
         exact = {d[0] for d, _ in hits if d[0].casefold() == low} or {asked}
@@ -440,40 +477,6 @@ class Map:
         if held:
             out.append("in assets: " + "; ".join(held[:limit]) + more(held, limit))
         return "\n".join(out) or f"the map does not know {asked}; use a text search (strings, configuration and data are outside the map)"
-
-    def data(self):
-        types, files, edges, first = [], [], [], {}
-        for name in sorted(self.files):
-            ids = []
-            for d in self.main[name]:
-                ident = f"{name}#{d[0]}:{d[2]}"
-                ids.append(ident)
-                types.append({"id": ident, "name": d[0], "ns": "", "kind": d[1], "role": role(d[1], name), "system": self.system[name], "file": name, "line": d[2], "bases": d[4]})
-            first[name] = {d[0]: i for d, i in zip(self.main[name], ids)}
-            files.append({"path": name, "system": self.system[name], "loc": self.files[name]["loc"], "types": ids, "assets": self.assets(name)})
-        start = {f["path"]: f["types"][0] for f in files}
-        for (user, maker), words in sorted(self.why.items()):
-            for word, count in sorted(words.items()):
-                if word in first[maker]:
-                    edges.append({"from": start[user], "to": first[maker][word], "kind": "uses", "weight": count})
-        return {"name": self.root.resolve().name, "systems": self.grouped(types, files), "files": files, "types": types, "edges": edges}
-
-    def grouped(self, types, files):
-        out = {}
-        for f in files:
-            s = out.setdefault(f["system"], {"name": f["system"], "files": 0, "loc": 0, "types": 0, "assets": set(), "depends": Counter(), "usedBy": Counter(), "top": []})
-            s["files"] += 1
-            s["loc"] += f["loc"]
-            s["types"] += len(f["types"])
-            s["assets"].update(f["assets"])
-            s["top"].append((-len(self.used_by[f["path"]]), f["types"][0]))
-        for (user, maker), words in self.why.items():
-            a, b = self.system[user], self.system[maker]
-            if a != b:
-                out[a]["depends"][b] += sum(words.values())
-                out[b]["usedBy"][a] += sum(words.values())
-        return [{**s, "assets": len(s["assets"]), "depends": s["depends"].most_common(), "usedBy": s["usedBy"].most_common(), "top": [i for _, i in sorted(s["top"])[:6]]}
-                for _, s in sorted(out.items())]
 
 
 def more(found, limit):
@@ -487,10 +490,21 @@ def has_code(root):
 def main(argv=None, root=ROOT):
     top = argparse.ArgumentParser(prog="brain.py map", description="Where code is and what uses it. Renews itself: only changed files are read again")
     top.add_argument("asked", nargs="*", help="names, files or folders; nothing gives the overview")
+    which = top.add_mutually_exclusive_group()
+    which.add_argument("--ask", nargs="+", metavar="WORD", help="a question in plain words: gives the best places with what they call and who calls them")
+    which.add_argument("--path", nargs=2, metavar=("FROM", "TO"), help="how one part reaches another")
+    which.add_argument("--show", nargs="+", metavar="NAME", help="the code of just these definitions: Name, Class.Name, file:Name or file:line")
+    top.add_argument("--budget", type=int, default=900, metavar="TOKENS", help="how long the answer to --ask may be; default 900")
     a = top.parse_args(argv)
     code = Map(root)
     if not code.files:
         print("This project has no code that the map knows.")
+    elif a.ask:
+        print(code.linked().answer(" ".join(a.ask), max(100, a.budget)))
+    elif a.path:
+        print(code.linked().told_route(a.path))
+    elif a.show:
+        print("\n\n".join(code.linked().shown(x) for x in a.show))
     else:
         print("\n\n".join(code.about(x) for x in a.asked) if a.asked else code.overview())
     return 0

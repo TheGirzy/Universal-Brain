@@ -11,7 +11,7 @@ from pathlib import Path
 from common import ROOT, config, git, state_dir
 
 KEPT_DAYS = 14
-PASSING = ("add", "approve", "change", "assign")
+PASSING = ("add", "approve", "change", "delete", "assign")
 READ_DAYS = 3
 SHORT = 200
 TAIL = 400_000
@@ -32,7 +32,7 @@ ASKING = ("AskUserQuestion", "ExitPlanMode", "request_user_input", "request_user
 PATCHED = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
 WORD = re.compile(r"[A-Za-z][\w:.-]*")
 MODELS = (("claude", "Anthropic"), ("gpt", "OpenAI"), ("codex", "OpenAI"), ("gemini", "Google"), ("grok", "xAI"), ("deepseek", "DeepSeek"), ("qwen", "Alibaba"), ("mistral", "Mistral"), ("llama", "Meta"))
-CHANGES = ("add", "approve", "change", "assign", "start", "files", "stop", "done")
+CHANGES = ("add", "approve", "change", "delete", "assign", "start", "files", "stop", "done")
 
 
 def folder(root):

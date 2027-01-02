@@ -2,6 +2,15 @@
 
 What is new per version, for the owner of a project. An agent shows the part that a project did not have yet.
 
+## 1.14.0
+
+- A new code map in the Hub: all code as one picture to zoom into, with colours per part, most used or changed lately. Click a file to see its parts, what it uses, what uses it and the code. Ask a question, find the way between two parts, and see where agents work. New code appears by itself.
+- For agents, less to read: `brain.py map --ask <question>`, `--show <name>` and `--path <from> <to>`. The map now knows who calls what.
+- An agent that prints a whole long code file or searches the whole project gets the short answer of the map first. Switch: `guards.reading`.
+- Delete backlog items, lessons, decisions, models, and your own skills, roles and pipelines in the Hub. You can put them back for 30 days. Skills of the Brain have a switch. For agents: `brain.py delete <id>`.
+- On the board, "On hold" stands between "Approved" and "In progress". An opened item shows its whole text, and a text box keeps the height that you drag.
+- Repaired: claiming many files in a large project took minutes, and now takes a moment. The map of large projects is much faster. The Hub keeps its address after an update.
+
 ## 1.13.0
 
 - The Brain Hub has a new design, dark by default, with a switch to light.

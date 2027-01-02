@@ -15,8 +15,9 @@ The one place where any agent, of any company or model, finds how to work here. 
 | Change something in the project | [task-workflow](skills/task-workflow/SKILL.md) |
 | See what is open, claim work, see who does what | [BACKLOG.md](BACKLOG.md), and `python Brain/tools/brain.py active` |
 | Change an item, when the owner wants it | `python Brain/tools/brain.py change <id>` with `--type`, `--priority`, `--state`, `--summary`, `--where`, `--done-when`, `--to`, `--above` or `--below`; people do it in the Hub |
+| Delete an item, when the owner wants it | `python Brain/tools/brain.py delete <id>`; the owner can put it back in the Hub for 30 days |
 | Know what was done, decided or learned about a subject | `python Brain/tools/brain.py recall <words>` |
-| Find code and what uses it, without reading files | `python Brain/tools/brain.py map <name, file or folder>`; people see it in the Hub |
+| Find code and what uses it, without reading files | `python Brain/tools/brain.py map <name, file or folder>`, `map --ask <question>`, `map --show <name>` for its code only, `map --path <from> <to>`; people see it in the Hub |
 | Show people the work, the code map, the knowledge and the settings | The Brain Hub: `python Brain/tools/brain.py hub`, or open `Brain/Hub.html` |
 | Bring this Brain to the newest version | It does so by itself; now: `python Brain/tools/brain.py update` |
 | Do work that comes back the same way each time, or make a pipeline for it | `python Brain/tools/brain.py pipeline`, and the skill [pipelines](skills/pipelines/SKILL.md) |

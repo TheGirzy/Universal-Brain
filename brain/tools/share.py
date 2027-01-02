@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import backlog
-from backlog import ADDED, BY, CELLS, DONE, NEW, OPEN, PRIORITIES, PRIORITY, STATUS, SUMMARY, Backlog, cells, fresh_file, identity, line, overlap, owner
+from backlog import ADDED, BY, CELLS, DONE, NEW, OPEN, PRIORITIES, PRIORITY, STATUS, SUMMARY, Backlog, cells, fresh_file, has_sign, identity, is_deleted, line, overlap, owner
 from common import TOOL, config, git, locked, main_root, read_json, safe_name, state_dir, write
 
 REF = "refs/brain/live"
@@ -273,7 +273,7 @@ class Merge:
         self.claims_base, self.local, self.live, self.committed, self.files = claims_base, local, live, committed, files
         self.taken, self.branch = taken or {"rows": {}, "done": {}}, branch
         self.out, self.notes, self.moved, self.moved_done = json.loads(json.dumps(live)), [], {}, {}
-        self.kept, self.first_number = {}, {}
+        self.kept, self.first_number, self.known = {}, {}, None
         self.out["last"] = max([live["last"], local["last"], *(backlog.number(i) for i in [*live["rows"], *live["closed"], *local["rows"], *local["done"]])])
         for ident, found in local["rows"].items():
             self.open_item(ident, [r for r in found if len(r) == CELLS])
@@ -443,7 +443,7 @@ class Merge:
     def done_item(self, ident, row):
         closed, theirs, ended = self.live["closed"].get(ident), self.live["rows"].get(ident), self.local["ended"].get(ident)
         if ident in self.base["closed"] and not ended:
-            if closed and row != closed["row"] and (row[4] == closed["row"][4] or row[3] == closed["row"][3] and reworded(row[4], closed["row"][4])) and closed["row"] == self.base["closed"][ident]["row"]:
+            if closed and row != closed["row"] and (is_deleted(row) or row[4] == closed["row"][4] or row[3] == closed["row"][3] and reworded(row[4], closed["row"][4])) and closed["row"] == self.base["closed"][ident]["row"]:
                 remember(self.out["past"], ident, closed["row"])
                 self.out["closed"][ident] = {**closed, "row": row}
             return
@@ -562,8 +562,9 @@ class Merge:
     def claim(self, ident, mine, theirs):
         out = self.out
         others = {i: c for i, c in out["claims"].items() if i != ident and c["files"] and owner(c) != owner(mine)}
-        known = self.files() if others and mine["files"] else []
-        hit = next(((overlap(mine["files"], c["files"], known), i, c) for i, c in others.items() if overlap(mine["files"], c["files"], known)), None)
+        if mine["files"] and self.known is None and any(map(has_sign, [*mine["files"], *(f for c in others.values() for f in c["files"])])):
+            self.known = self.files()
+        hit = next(((both, i, c) for i, c in others.items() if (both := overlap(mine["files"], c["files"], self.known or ()))), None)
         if not hit:
             out["claims"][ident] = mine
             return
@@ -811,6 +812,9 @@ class Share:
         for ident, row in state["rows"].items():
             if ident not in rows and ident in done:
                 closed[ident] = {"row": done[ident], "of": identity(row)}
+        for ident in [i for i in closed if i not in state["rows"] and is_deleted(done.get(i, [])) and closed[i]["row"] != done[i]]:
+            remember(state["past"], ident, closed[ident]["row"])
+            closed[ident] = {**closed[ident], "row": done[ident]}
         memory = draft.memory()
         return {"rows": rows, "closed": closed, "claims": {i: shared_claim(c, self.here) for i, c in memory["claims"].items() if i in rows}, "last": memory["last"], "past": state["past"], "born": state["born"], "order": memory.get("order") or []}
 

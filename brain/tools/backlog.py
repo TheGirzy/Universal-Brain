@@ -1,5 +1,6 @@
 import argparse
 import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -22,8 +23,9 @@ WORK = "Brain/work"
 TYPES = ("bug", "security", "feature", "design", "content", "polish", "cleanup", "architecture", "research", "check")
 PRIORITIES = ("high", "medium", "low")
 RESULTS = ("done", "dropped", "kept as feature")
-CHOICES = ("open", "waits for owner", "approved", "in progress", "on hold", "done", "dropped")
+CHOICES = ("open", "waits for owner", "approved", "on hold", "in progress", "done", "dropped")
 OWNER = "owner"
+DELETED = ("dropped", "Deleted by the owner", "deleted")
 QUIET = timedelta(days=2)
 REMIND = timedelta(hours=1)
 STAMP = "%Y-%m-%d %H:%M"
@@ -109,6 +111,10 @@ def rewritten(summary, text=None, wanted=None):
     conditions = [c for found in DONE_WHEN.findall(summary) for c in found.split("; ")] if wanted is None else [c for c in map(plain, wanted) if c]
     done_when = f" **Done when:** {'; '.join(conditions)}" if conditions else ""
     return ordered((first if text is None else plain(text)) + "".join(stops) + done_when, awaited(summary))
+
+
+def is_deleted(row):
+    return len(row) == 6 and (row[2], row[5]) == (DELETED[0], DELETED[2])
 
 
 def circle(ident, waits):
@@ -202,11 +208,33 @@ def owner(claim):
     return claim.get("computer"), claim["task"]
 
 
-def covers(pattern, path):
+def has_sign(pattern):
+    return "*" in pattern or "?" in pattern
+
+
+@functools.lru_cache(4096)
+def matcher(pattern):
     parts = re.split(r"(\*\*/|\*\*|\*|\?)", pattern)
     signs = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
     regex = "".join(signs.get(p, re.escape(p)) for p in parts)
-    return re.fullmatch(regex + "(?:/.*)?", path, re.I) is not None
+    return re.compile(regex + "(?:/.*)?", re.I)
+
+
+def covers(pattern, path):
+    if has_sign(pattern):
+        return matcher(pattern).fullmatch(path) is not None
+    pattern, path = pattern.casefold(), path.casefold()
+    return path == pattern or path.startswith(pattern + "/")
+
+
+@functools.lru_cache(256)
+def covered(pattern, files):
+    return [f for f in files if covers(pattern, f)]
+
+
+def upward(path):
+    parts = path.casefold().split("/")
+    return ["/".join(parts[:n]) for n in range(len(parts), 0, -1)]
 
 
 def not_ours(root, path):
@@ -214,11 +242,24 @@ def not_ours(root, path):
 
 
 def overlap(ours, theirs, files):
+    files, plain, above = tuple(files), set(), {}
+    for b in theirs:
+        if not has_sign(b):
+            plain.add(b.casefold())
+            for up in upward(b):
+                above.setdefault(up, b)
+    signed = [b for b in theirs if has_sign(b)]
     for a in ours:
-        for b in theirs:
+        if not has_sign(a):
+            if any(up in plain for up in upward(a)):
+                return a
+            if a.casefold() in above:
+                return above[a.casefold()]
+        for b in theirs if has_sign(a) else signed:
             if covers(a, b) or covers(b, a):
                 return a if covers(b, a) else b
-            hit = next((f for f in files if covers(a, f) and covers(b, f)), None)
+            few, other = (a, b) if has_sign(a) else (b, a)
+            hit = next((f for f in covered(few, files) if covers(other, f)), None)
             if hit:
                 return hit
     return None
@@ -287,7 +328,7 @@ class Backlog:
         if not files:
             return None
         others = {i: c for i, c in memory["claims"].items() if i != ident and c["files"] and owner(c) != owner(claim)}
-        known = self.project_files() if others else []
+        known = self.project_files() if any(map(has_sign, [*files, *(f for c in others.values() for f in c["files"])])) else []
         for other, held in others.items():
             hit = overlap(files, held["files"], known)
             if hit:
@@ -440,6 +481,25 @@ class Backlog:
             return self.done(argparse.Namespace(id=a.id, agent=holder or OWNER, result=a.state, summary=bare(row[SUMMARY]), reason=a.reason or "closed by the owner", checked="the owner closed it" if a.state == "done" and self.conditions(row) else None))
         lost = f". {holder} worked on it: tell that agent to stop" if a.state and holder and holder != OWNER else ""
         return f"{a.id} is now {row[TYPE]}, {row[PRIORITY]}, {row[STATUS]}{lost}"
+
+    def delete(self, a):
+        memory, said = self.memory(), []
+        for ident in dict.fromkeys(a.id):
+            old = next((text for text in ROW.findall(self.read(DONE)) if cells(text)[0] == ident), None)
+            if old:
+                row = cells(old)
+                self.put(DONE, self.read(DONE).replace(old, line([ident, row[1], DELETED[0], row[3], *DELETED[1:]]), 1))
+                continue
+            _, row = self.find(ident)
+            claim, taken = memory["claims"].get(ident), TAKEN.fullmatch(row[STATUS])
+            holder = claim["agent"] if claim else taken[2] if taken else None
+            if holder and holder != OWNER and not a.take_over:
+                raise ValueError(f"{ident} is taken by {holder}{self.away(claim)}. Only the owner takes it away (--take-over)")
+            if memory["claims"].pop(ident, None):
+                self.remember(memory)
+            said.append(self.done(argparse.Namespace(id=ident, agent=holder or OWNER, result=DELETED[0], summary=DELETED[1], reason=DELETED[2], checked=None)).partition("; its files are free")[2])
+            memory = self.memory()
+        return f"{', '.join(dict.fromkeys(a.id))} deleted; the number stays used, so that no computer brings it back{''.join(said)}"
 
     def waiting(self, a):
         found = [r for r in rows(self.read(OPEN)) if len(r) == CELLS and r[STATUS] in ("open", "waits for owner")]
@@ -716,6 +776,9 @@ def add_commands(sub):
     near.add_argument("--above", metavar="ID", help="agents take it before this item of the same priority")
     near.add_argument("--below", metavar="ID", help="agents take it after this item of the same priority")
     change.add_argument("--take-over", action="store_true", help="the owner takes it from the agent that works on it")
+    delete = sub.add_parser("delete", help="remove an item and its text, open or closed, because the owner asked for it")
+    delete.add_argument("id", nargs="+")
+    delete.add_argument("--take-over", action="store_true", help="the owner takes it from the agent that works on it")
     sub.add_parser("waiting", help="what waits for the owner's approval")
     assign = sub.add_parser("assign", help="give an item to an agent, with skills")
     assign.add_argument("id")
@@ -756,7 +819,7 @@ def add_commands(sub):
     sub.add_parser("check", help="check the rows of the backlog")
 
 
-COMMANDS = ("add", "approve", "change", "assign", "start", "files", "stop", "done", "next", "waiting", "active", "check")
+COMMANDS = ("add", "approve", "change", "delete", "assign", "start", "files", "stop", "done", "next", "waiting", "active", "check")
 
 
 def describe(ident, claim, where=""):

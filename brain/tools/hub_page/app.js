@@ -10,7 +10,7 @@ const waiting = new Map();
 
 const ICONS = {home: "M2.5 7.5 8 2.8l5.5 4.7V13a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8zM6.3 13.5V9.6h3.4v3.9", board: "M2.5 2.8h3v10.4h-3zM6.6 2.8h3v6.6h-3zM10.6 2.8h3v8.6h-3z", agents: "M8 7.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8M3 13.6c.3-2.6 2.3-4.2 5-4.2s4.700 1.600 5 4.200",
   code: "M5.400 4.600 2 8l3.400 3.400M10.600 4.600 14 8l-3.400 3.400M9 3 7 13", knowledge: "M3 3.200h4A1.500 1.500 0 0 1 8 4.700v8.600a1.800 1.800 0 0 0-1.500-.9H3zM13 3.200H9A1.500 1.500 0 0 0 8 4.700v8.600a1.800 1.800 0 0 1 1.500-.9H13z", settings: "M2.500 4.500h6M12 4.500h1.500M2.500 11.500h1.500M7.500 11.500h6M10.200 6.200a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400M5.700 13.200a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400",
-  search: "M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9M10.300 10.300l3.200 3.200", plus: "M8 3v10M3 8h10", close: "M4 4l8 8M12 4l-8 8", bell: "M4 10.800V7a4 4 0 0 1 8 0v3.800l1 1.200H3zM6.700 13.800h2.600",
+  search: "M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9M10.300 10.300l3.200 3.200", plus: "M8 3v10M3 8h10", close: "M4 4l8 8M12 4l-8 8", minus: "M3 8h10", whole: "M2.800 6V2.800H6M10 2.800h3.200V6M13.200 10v3.200H10M6 13.200H2.800V10", bell: "M4 10.800V7a4 4 0 0 1 8 0v3.800l1 1.200H3zM6.700 13.800h2.600",
   bug: "M8 5.200a2.800 2.800 0 0 1 2.800 2.800v2.200a2.800 2.800 0 0 1-5.600 0V8A2.800 2.800 0 0 1 8 5.200M6.300 5.400 5 3.300M9.700 5.400 11 3.300M5.200 8.800H2.500M10.800 8.800h2.700M5.600 11.400l-2 1.600M10.400 11.400l2 1.600", security: "M8 2.300 3.300 4v3.900c0 2.800 1.900 4.900 4.700 5.900 2.800-1 4.700-3.100 4.700-5.900V4z", feature: "M8 2.200l1.500 4.300L13.800 8 9.500 9.500 8 13.800 6.500 9.500 2.200 8l4.300-1.500z",
   design: "M3 13l.8-3.200 6.700-6.700a1.300 1.300 0 0 1 1.900 0l.5.5a1.300 1.300 0 0 1 0 1.900L6.200 12.200z", content: "M4 2.500h5.500L12.500 5.500v8H4zM6 8h4.500M6 10.500h4.500", polish: "M3 11.500 9.500 5l1.500 1.500L4.500 13zM11.500 2.500v2.400M13.700 3.700h-2.400M13 8.500v1.500", cleanup: "M3 4.500h10M6.300 4.500V3h3.400v1.500M4.500 4.500l.6 8.700h5.800l.6-8.700", architecture: "M6 2.500h4v3H6zM2.500 10.500h4v3h-4zM9.500 10.500h4v3h-4zM8 5.500V8M4.500 10.500V8h7v2.500",
   research: "M6.300 2.500h3.400M7 2.500v4L3.500 12a1 1 0 0 0 .9 1.500h7.200a1 1 0 0 0 .9-1.500L9 6.500v-4", check: "M3 8.500l3.200 3.200L13 4.800", copy: "M5.500 5.500h7.500V13H5.500zM10.500 5.500V3H3v7.500h2.500"};
@@ -24,6 +24,7 @@ function theme(next) {
   const wanted = next || kept.get("brain-theme") || "dark";
   document.documentElement.dataset.theme = wanted;
   byId("theme").textContent = wanted === "dark" ? "Light colours" : "Dark colours";
+  if (codeStarted && C.data) { lensBar(); drawCode(); sidePanel(); }
 }
 function otherTheme() { const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; kept.set("brain-theme", next); theme(next); }
 
@@ -44,7 +45,7 @@ function toast(text, {bad, undo} = {}) {
   clearTimeout(hideToast); hideToast = setTimeout(() => { box.className = ""; }, text.includes("\n") ? 12000 : undo ? 8000 : bad ? 7000 : 3200);
 }
 async function act(path, body, done, undo) {
-  try { const value = await call(path, body); data = value.state; paint(true); toast(done || value.said, {undo}); return value; }
+  try { const value = await call(path, body); data = value.state; paint(true); toast(done || value.said.text || value.said, {undo: undo && (() => undo(value))}); return value; }
   catch (error) { if (!drafts.size) paint(true); toast(fault(error), {bad: true}); return null; }
 }
 
@@ -75,10 +76,10 @@ const segments = (choices, now, name, title = "") => `<div class="seg" role="gro
 const pick = (i, field, value) => { const all = data.backlog.choices[field] || []; return `<select class="pick ${tint(field, value)}" data-item="${safe(i.id)}" data-field="${field}" title="${NAMES[field]}" aria-label="${NAMES[field]} of ${safe(i.id)}" ${isLive ? "" : "disabled"}>${[...new Set([value, ...all])].sort((a, b) => all.indexOf(a) - all.indexOf(b)).map(v => `<option value="${safe(v)}" ${v === value ? "selected" : ""}>${safe(spoken(field, v))}</option>`).join("")}</select>`; };
 const opens = (kind, id, label) => `data-${kind}="${safe(id)}" tabindex="0" role="button" aria-label="${safe(label)}"`;
 
-function asked({title, text, field, button}) {
+function asked({title, text, field, button, danger}) {
   const box = byId("ask");
   box.className = "";
-  box.innerHTML = `<form method="dialog"><h2 id="ask-title">${safe(title)}</h2><p>${safe(text)}</p>${field ? `<input class="field" id="ask-text" maxlength="200" placeholder="${safe(field)}" aria-label="${safe(field)}">` : ""}<div class="end"><button class="btn" type="button" id="ask-no">Cancel</button><button class="btn main" value="yes">${safe(button)}</button></div></form>`;
+  box.innerHTML = `<form method="dialog"><h2 id="ask-title">${safe(title)}</h2><p>${safe(text)}</p>${field ? `<input class="field" id="ask-text" maxlength="200" placeholder="${safe(field)}" aria-label="${safe(field)}">` : ""}<div class="end"><button class="btn" type="button" id="ask-no">Cancel</button><button class="btn ${danger ? "stop" : "main"}" value="yes">${safe(button)}</button></div></form>`;
   box.returnValue = "";
   return new Promise(answer => {
     byId("ask-no").onclick = () => box.close();

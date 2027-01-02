@@ -32,7 +32,7 @@ def entries(root):
             block, start = [], 0
             for number, line in enumerate([*file.read_text(encoding="utf-8", errors="replace").splitlines(), ""], 1):
                 if line.startswith("|"):
-                    if not re.match(r"\|[-| :]+\|?$", line) and not re.match(r"\| (?:Id|Date) \|", line):
+                    if not re.match(r"\|[-| :]+\|?$", line) and not line.rstrip().endswith("Deleted by the owner | deleted |") and not re.match(r"\| (?:Id|Date) \|", line):
                         yield f"{name}:{number}", line.strip("| "), WEIGHT.get(place, 1)
                 elif line.strip() and not line.startswith("#"):
                     start = start or number

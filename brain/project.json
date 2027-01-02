@@ -19,6 +19,7 @@
     "skills": true,
     "comments": true,
     "pipelines": true,
+    "reading": true,
     "lint": true,
     "duplicates": false,
     "tests": false

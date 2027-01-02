@@ -1,4 +1,4 @@
-const LANES = [["open", "Needs your yes", waits, "Agents put proposals here. Drag one to Approved to say yes."], ["approved", "Approved", i => i.status === "approved", "Agents take the top item first."], ["in progress", "In progress", i => i.status === "in progress", "Work that an agent or you took."], ["on hold", "On hold", i => i.status === "on hold", "Agents leave these alone."]];
+const LANES = [["open", "Needs your yes", waits, "Agents put proposals here. Drag one to Approved to say yes."], ["approved", "Approved", i => i.status === "approved", "Agents take the top item first."], ["on hold", "On hold", i => i.status === "on hold", "Agents leave these alone."], ["in progress", "In progress", i => i.status === "in progress", "Work that an agent or you took."]];
 const FINISHED_SHOWN = 40, LISTED = 200;
 const RANKS = ["high", "medium", "low"];
 const rank = i => { const at = RANKS.indexOf(i.priority); return at < 0 ? RANKS.length : at; };
@@ -236,8 +236,20 @@ function carry(event, card) {
   announce(`${all[carried.lane].querySelector("h2").textContent}, place ${carried.at + 1}`);
 }
 
-let opened = null, edits = null, cameFrom = null;
-function openDrawer(what) { if (byId("drawer").hidden) cameFrom = document.activeElement?.dataset; opened = what; edits = null; byId("drawer").hidden = false; }
+let opened = null, edits = null, cameFrom = null, drawnItem = "", holding = false, heights = {};
+function fitTexts() {
+  byId("drawer").querySelectorAll("textarea").forEach(t => {
+    t.style.height = "auto";
+    t.style.height = `${heights[t.name] || t.scrollHeight + 2}px`;
+  });
+}
+byId("drawer").addEventListener("pointerdown", event => {
+  const t = event.target.closest("textarea"), before = t?.offsetHeight;
+  holding = true;
+  addEventListener("pointerup", () => { holding = false; if (t && t.offsetHeight !== before) heights[t.name] = t.offsetHeight; }, {once: true});
+  addEventListener("pointercancel", () => { holding = false; }, {once: true});
+});
+function openDrawer(what) { if (byId("drawer").hidden) cameFrom = document.activeElement?.dataset; opened = what; edits = null; heights = {}; drawnItem = ""; byId("drawer").hidden = false; }
 async function closeDrawer(force) {
   if (edits && !force && !await asked({title: "Leave without saving?", text: "Your changes of this item are not saved yet.", button: "Leave"})) return false;
   byId("drawer").hidden = true; opened = null; edits = null;
@@ -251,34 +263,38 @@ async function openItem(id) {
   if (!isLive) return;
   try { const value = await call(`/api/history/${id}`); if (opened?.id === id) { opened.events = value.events; drawItem(); } } catch { return; }
 }
-const ITEM_STEPS = {add: "added it", approve: "approved it", change: "changed it", assign: "assigned it to", start: "started", files: "claimed", stop: "gave it back. Left to do:", done: "closed it:"};
+const ITEM_STEPS = {add: "added it", delete: "deleted it", approve: "approved it", change: "changed it", assign: "assigned it to", start: "started", files: "claimed", stop: "gave it back. Left to do:", done: "closed it:"};
 const historyOf = events => events.length ? `<section><h3>History</h3><ul class="steps">${events.map(e => `<li><time>${clock(e.t)}</time><span><b>${safe(nameOf({name: e.who}))}</b> ${ITEM_STEPS[e.k] || safe(e.k)} ${e.k === "add" ? "" : safe(e.x)}</span></li>`).join("")}</ul></section>` : "";
 function drawItem(force) {
   if (opened?.kind !== "item") return;
   const box = byId("drawer"), i = itemOf(opened.id), c = data.backlog.closed.find(x => x.id === opened.id);
-  if (!force && (edits || box.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
+  if (!force && (holding || edits || box.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
   const scroll = box.querySelector(".body")?.scrollTop || 0, spot = box.contains(document.activeElement) ? Object.entries(document.activeElement.dataset)[0] : null;
+  let html = "";
   const head = (id, end) => `<header><div class="grow"><span class="id" id="drawer-title">${safe(id)}</span></div>${end}<button class="btn bare" data-closedrawer aria-label="Close">${icon("close")}</button></header>`;
-  if (!i && !c) { edits = null; box.innerHTML = `${head(opened.id, "")}<div class="body"><p>This item is no longer on the backlog.</p></div>`; return; }
+  if (!i && !c) { edits = null; drawnItem = ""; box.innerHTML = `${head(opened.id, "")}<div class="body"><p>This item is no longer on the backlog.</p></div>`; return; }
   if (!i) {
     edits = null;
     const [text, checked] = c.summary.split(" Checked: ");
-    box.innerHTML = `${head(c.id, `<span class="tag">${safe(upper(c.result))}</span>`)}<div class="body"><section><p style="font-size:15px">${safe(text)}</p></section><div class="box"><div class="line">${kindOf(c.type)}<span class="id">Closed ${safe(c.date)}</span></div>${checked ? `<div><b>Checked:</b> ${safe(checked)}</div>` : ""}${c.reason ? `<div class="meta">${safe(c.reason)}</div>` : ""}</div>${historyOf(opened.events)}</div>${isLive ? `<footer><button class="btn" data-again="${safe(c.id)}">Open again as a new item</button></footer>` : ""}`;
+    html = `${head(c.id, `<span class="tag">${safe(upper(c.result))}</span>`)}<div class="body"><section><p style="font-size:15px">${safe(text)}</p></section><div class="box"><div class="line">${kindOf(c.type)}<span class="id">Closed ${safe(c.date)}</span></div>${checked ? `<div><b>Checked:</b> ${safe(checked)}</div>` : ""}${c.reason ? `<div class="meta">${safe(c.reason)}</div>` : ""}</div>${historyOf(opened.events)}</div>${isLive ? `<footer><button class="btn" data-again="${safe(c.id)}">Open again as a new item</button><span class="grow"></span>${removeButton("item", c.id, c.id)}</footer>` : ""}`;
   } else {
     const agent = agentOf(i), e = edits || {}, off = isLive ? "" : "disabled", value = name => e[name] ?? {summary: i.text, where: i.where === "not said" ? "" : i.where, done_when: i.done_when.join("\n"), to: i.to}[name];
     const people = [...new Set(["anyone", i.to, ...crew.agents.filter(a => !a.away).map(a => a.name)])], after = i.after.map(id => `<button class="link" data-open="${safe(id)}">${safe(id)}</button>`).join(", ");
-    box.innerHTML = `${head(i.id, `${i.moving ? '<span class="tag">Saving</span>' : ""}`)}<div class="body">
+    html = `${head(i.id, `${i.moving ? '<span class="tag">Saving</span>' : ""}`)}<div class="body">
     ${agent ? `<div class="box"><div class="line">${face(agent)}<div class="grow"><b>${safe(nameOf(agent))}</b> ${pill(agent)}<div>${safe(doingText(agent))}</div></div></div><button class="link" data-agent="${safe(agent.id)}">See what this agent does</button></div>` : i.status === "in progress" ? `<div class="box">${i.agent === "owner" ? "You do this" : safe(i.agent)} since ${safe(i.since)}</div>` : ""}
     <label>What has to happen?<textarea class="field big" name="summary" maxlength="4000" ${off}>${safe(value("summary"))}</textarea></label>
     <div class="pair"><label>Stage${pick(i, "state", i.status)}</label><label>Priority${pick(i, "priority", i.priority)}</label><label>Category${pick(i, "type", i.type)}</label><label>For<select class="pick" name="to" ${off}>${people.map(p => `<option value="${safe(p)}" ${p === value("to") ? "selected" : ""}>${safe(upper(p))}</option>`).join("")}</select></label></div>
     ${i.reason && i.reason !== "by the owner" ? `<section><h3>On hold because</h3><p>${safe(i.reason)}</p></section>` : ""}
-    <label>Where<input class="field" name="where" maxlength="500" placeholder="A page, a part of the project or a file" value="${safe(value("where"))}" ${off}></label>
+    <label>Where<textarea class="field" name="where" rows="1" maxlength="500" placeholder="A page, a part of the project or a file" ${off}>${safe(value("where"))}</textarea></label>
     <label>When is it finished? One point per line<textarea class="field" name="done_when" maxlength="2000" placeholder="An agent must check each point before it may close the item" ${off}>${safe(value("done_when"))}</textarea></label>
     ${after ? `<section><h3>Waits for</h3><p>${after}</p></section>` : ""}
     ${i.stops.length ? `<section><h3>Left by an earlier agent</h3>${i.stops.map(s => `<p class="meta">${safe(s)}</p>`).join("")}</section>` : ""}
     ${historyOf(opened.events)}<p class="meta">Added ${safe(i.added)} by ${safe(i.by === "owner" ? "you" : i.by)}</p></div>
-    ${isLive ? `<footer>${edits ? `<button class="btn main" data-saveitem>Save</button><button class="btn" data-undoitem>Undo</button>` : `${waits(i) ? `<button class="btn main" data-approve="${safe(i.id)}">Approve</button>` : ""}<button class="btn" data-copyitem="${safe(i.id)}">${icon("copy")}Copy for an agent</button>`}</footer>` : ""}`;
+    ${isLive ? `<footer>${edits ? `<button class="btn main" data-saveitem>Save</button><button class="btn" data-undoitem>Undo</button>` : `${waits(i) ? `<button class="btn main" data-approve="${safe(i.id)}">Approve</button>` : ""}<button class="btn" data-copyitem="${safe(i.id)}">${icon("copy")}Copy for an agent</button><span class="grow"></span>${removeButton("item", i.id, i.id)}`}</footer>` : ""}`;
   }
+  if (html === drawnItem) return;
+  box.innerHTML = drawnItem = html;
+  fitTexts();
   box.querySelector(".body").scrollTop = scroll;
   if (spot) box.querySelector(`[data-${spot[0]}="${CSS.escape(spot[1])}"]`)?.focus({preventScroll: true});
 }
@@ -286,7 +302,9 @@ byId("drawer").addEventListener("input", event => {
   const name = event.target.name, i = opened?.kind === "item" && itemOf(opened.id);
   if (!name || !i) return;
   const first = !edits;
+  if (event.target.tagName === "TEXTAREA" && event.target.scrollHeight > event.target.clientHeight) { event.target.style.height = `${event.target.scrollHeight + 2}px`; heights[name] = event.target.offsetHeight; }
   edits = {...edits, [name]: event.target.value};
+  drawnItem = "";
   if (first) byId("drawer").querySelector("footer").innerHTML = `<button class="btn main" data-saveitem>Save</button><button class="btn" data-undoitem>Undo</button>`;
 });
 byId("drawer").addEventListener("keydown", event => { if (event.key === "Enter" && edits && (event.ctrlKey || event.metaKey || event.target.tagName === "INPUT")) { event.preventDefault(); saveItem(); } });
@@ -298,6 +316,16 @@ async function saveItem() {
   if (made && opened?.id === id && edits === sent) edits = null;
   drawItem(true);
 }
+const removeButton = (kind, name, label) => isLive ? `<button class="btn bare danger" data-remove="${safe(name)}" data-kind="${kind}" title="Delete" aria-label="Delete ${safe(label)}">${icon("cleanup")}</button>` : "";
+const PUT_BACK = "You can put it back from Knowledge, Deleted, for 30 days.";
+async function removeThing(kind, name) {
+  const item = kind === "item" && itemOf(name), busy = item ? taking(item) : "", shown = kind === "item" ? item?.text || closedText(data.backlog.closed.find(c => c.id === name) || {summary: ""}) : kind in SHELF_OF ? data.knowledge[SHELF_OF[kind]].find(k => (k.key || k.name) === name) : null;
+  const title = kind === "item" ? name : shown?.what || shown?.subject || name, more = kind === "item" ? `${shown.length > 200 ? `${shown.slice(0, 200)}…` : shown.replace(/[.\s]*$/, ".")} ` : kind === "model" ? "When it works here again, it counts as new and gets a check. " : "";
+  if (!await asked({title: `Delete ${title.slice(0, 90)}?`, text: `${more}${busy ? `${busy} works on this now and loses its claim. Tell that agent to stop too. ` : ""}${PUT_BACK}`, button: "Delete", danger: true})) return;
+  const made = await act("/api/delete", {kind, name, take_over: !!busy}, "", value => act("/api/restore", {id: value.said.undo}));
+  if (made && kind === "item" && opened?.id === name) { edits = null; closeDrawer(true); }
+}
+const SHELF_OF = {lesson: "lessons", decision: "decisions", skill: "skills", role: "roles", pipeline: "pipelines", model: "models"};
 function copyItem(id) {
   const i = itemOf(id), text = [`Work on ${i.id} of the backlog: ${i.text}`, i.where !== "not said" && `Where: ${i.where}`, i.done_when.length && `Done when: ${i.done_when.join("; ")}`, `Claim it first: python Brain/tools/brain.py start ${i.id} --agent <you>${i.status === "approved" ? "" : " --approved"}`].filter(Boolean).join("\n");
   navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it in the chat of any agent."), () => toast("The browser did not allow copying", {bad: true}));

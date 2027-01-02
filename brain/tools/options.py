@@ -18,6 +18,7 @@ GROUPS = [
         ("guards.skills", "switch", True, "Read the skill first", "An agent is stopped once when it starts work without reading the skill for it."),
         ("guards.comments", "switch", True, "Code without comments", "Scripts consist solely of code. Comments cost tokens each time they are read, and go out of date."),
         ("guards.pipelines", "switch", True, "One pipeline for work that comes back", "An agent is stopped once when it writes the third script for the same work, or one for which a pipeline exists."),
+        ("guards.reading", "switch", True, "Look at the map before reading a lot", "An agent that prints a whole long code file or searches the whole project gets the short answer of the code map first: where it is and who uses it. Doing it again always works. It saves tokens, because all that an agent reads is paid for again at each later step."),
         ("guards.duplicates", "switch", False, "Stop copies of code", "A commit with a new copy of existing code or files is refused."),
         ("guards.tests", "switch", False, "New code comes with a test", "A commit with new code that no test reaches is refused. Work that only a person can judge is listed as an exception, with its reason."),
         ("tests.on_commit", "switch", False, "Run the tests before each commit", "Runs the tests that a change can touch and refuses the commit when one fails. It needs a test command: ask any agent to set it. Best when they take less than a minute."),
@@ -69,6 +70,17 @@ def suits(kind, value):
     if kind == "choice":
         return any(value is choice or isinstance(value, str) and value == choice for choice, _ in UPDATES)
     return isinstance(value, str) and len(value) < 300
+
+
+def switch_skill(name, on, root=ROOT):
+    with locked(state_dir(root)) as held:
+        if not held:
+            raise ValueError("the settings are in use, try again")
+        path = root / FILE
+        facts = json.loads(path.read_text(encoding="utf-8-sig"))
+        off = [n for n in facts.get("skills_off") or [] if n != name]
+        facts["skills_off"] = off if on else [*off, name]
+        write(path, json.dumps(facts, indent=2, ensure_ascii=False) + "\n")
 
 
 def change(name, value, root=ROOT):

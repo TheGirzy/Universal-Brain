@@ -7,7 +7,7 @@ The owner's rules are in [PROJECT.md](PROJECT.md) and win over everything here. 
 - A question without a requested change: answer only, and leave files and Git as they are.
 - A change: follow [task-workflow](skills/task-workflow/SKILL.md), at the size of the change. A correction of a few words or lines needs a claim, a check and nothing more.
 - Read only the skills that the work needs. `start` names them; `python Brain/tools/brain.py skills <what the work is>` does so for other work. At most three fit most tasks, and some need none; open another when the work turns to it.
-- Look things up before you read files: `python Brain/tools/brain.py recall <words>` finds what was done, decided and learned here, and `python Brain/tools/brain.py map <name>` gives the lines of code and their users. Then read only those lines.
+- Look things up before you read files: `python Brain/tools/brain.py recall <words>` finds what was done, decided and learned here, and `python Brain/tools/brain.py map <name>` (or `map --ask <question>`) gives the lines of code and their users. Then read only those lines.
 - Before you decide a look, a number or a process that the owner may have settled, search [decisions/DECISIONS.md](decisions/DECISIONS.md). An entry there overrides a skill.
 - A client without hooks (your session did not start with a message from the Brain) first runs `python Brain/tools/brain.py hello --agent <name> --client <client> --model <model>`, and reads this file again at the start of each task. The answer shows who works on what, what is ready for you and which rules changed.
 

@@ -2,9 +2,21 @@
 dir="${0%/*}"
 state="$dir/../.state"
 input="$(cat)"
+looked_enough() {
+  asked="${input#*\"session_id\":\"}"
+  [ -e "$state/reading/${asked%%\"*}.full" ]
+}
 case "$input" in
   *'"hook_event_name":"PreToolUse"'*)
     case "$input" in
+      *'"tool_name":"Read"'*)
+        case "$input" in *'"limit":'*|*'"offset":'*|*.png'"'*|*.jpg'"'*|*.md'"'*|*.json'"'*) exit 0 ;; esac
+        looked_enough && exit 0
+        file="${input#*\"file_path\":\"}"
+        size="$(wc -c < "$(printf '%s' "${file%%\"*}" | tr -s '\\' '/')" 2>/dev/null)" && [ "$size" -lt 12000 ] && exit 0 ;;
+      *'"tool_name":"Grep"'*)
+        case "$input" in *'"output_mode":"content"'*) ;; *) exit 0 ;; esac
+        looked_enough && exit 0 ;;
       *'"tool_name":"Bash"'*|*'"tool_name":"PowerShell"'*|*'"tool_name":"mcp__'*)
         hit=""
         case "$input" in
@@ -31,6 +43,11 @@ case "$input" in
           *project.json*deletion*|*deletion*project.json*|*guards.deletion*) hit=1 ;;
           *'<<'*|*python*' -c '*|*node*' -e '*) hit=1 ;;
         esac
+        if [ -z "$hit" ]; then
+          case "$input" in
+            *[!A-Za-z]cat' '*|*Get-Content*|*'git grep'*|*[!A-Za-z]rg' '*|*Select-String*|*'grep -r'*|*'grep -R'*|*'grep -'[A-Za-z][rR]*|*'grep -'[A-Za-z][A-Za-z][rR]*|*'grep --'*) looked_enough || hit=1 ;;
+          esac
+        fi
         for file in "$dir"/../skills/*/trigger.txt "$dir"/../skills/*/trigger.own.txt; do
           [ -f "$file" ] || continue
           while IFS=';' read -r kind word rest || [ -n "$kind" ]; do

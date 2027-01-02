@@ -43,6 +43,30 @@ class Page(Project):
         self.assertEqual(self.ask("/Brain/project.json")[0], 404)
         self.assertTrue(json.loads(self.text("Brain/project.json"))["share_live"])
 
+    def test_the_map_answers_follows_new_code_and_refuses_unknown_parts(self):
+        self.put("src/shop.py", "def sell(item):\n    return pay(item)\n\n\ndef pay(item):\n    return item\n")
+        whole = json.loads(self.ask("/api/code")[1])
+        self.assertEqual(whole["mark"], json.loads(self.ask("/api/code/mark")[1])["mark"])
+        self.assertEqual(json.loads(self.ask("/api/code/find?q=sell")[1])["hits"][0]["file"], "src/shop.py")
+        part = json.loads(self.ask("/api/code/part?path=src/shop.py&n=1")[1])
+        self.assertEqual((part["title"], part["called"][0]["title"], part["code"]), ("pay", "sell", "def pay(item):\n    return item"))
+        way = json.loads(self.ask("/api/code/way?a=sell&b=pay")[1])
+        self.assertEqual([s["title"] for s in way["steps"]], ["sell", "pay"])
+        for path, code in (("/part?path=../secret.py", 400), ("/part?path=src/shop.py&n=99", 400), ("/part?path=src/shop.py&n=x", 400), ("/way?a=sell&b=nowhere", 400), ("/other", 404)):
+            self.assertEqual(self.ask(f"/api/code{path}")[0], code, path)
+        self.put("src/later.py", "def refund():\n    return 1\n")
+        deadline = time.time() + 15
+        while json.loads(self.ask("/api/code/mark")[1])["mark"] == whole["mark"] and time.time() < deadline:
+            time.sleep(0.5)
+        self.assertIn("src/later.py", self.ask("/api/code")[1])
+
+    def test_a_second_server_steps_aside_and_the_address_stays(self):
+        self.good("hub", "--serve")
+        self.assertEqual(json.loads(self.text("Brain/.state/hub/hub.json"))["port"], self.facts["port"])
+        self.good("hub", "--stop")
+        self.good("hub", "--no-open")
+        self.assertEqual(json.loads(self.text("Brain/.state/hub/hub.json"))["port"], self.facts["port"])
+
     def test_a_setting_is_saved_and_a_wrong_one_is_refused(self):
         before = json.loads(self.text("Brain/project.json"))
         self.assertEqual(self.ask("/api/setting", {"name": "guards.duplicates", "value": False})[0], 200)
@@ -150,6 +174,70 @@ class Page(Project):
         self.assertEqual(self.ask("/api/again", {"id": three})[0], 400)
         self.assertEqual([e["k"] for e in json.loads(self.ask(f"/api/history/{two}")[1])["events"]], ["change", "add"])
         self.assertEqual({e["x"] for e in json.loads(self.ask(f"/api/history/{three}")[1])["events"] if e["k"] == "change"}, {"the order"})
+
+    def sent(self, path, **data):
+        code, out = self.ask(path, data)
+        self.assertEqual(code, 200, out)
+        return json.loads(out)
+
+    def test_the_lanes_go_from_a_yes_to_finished(self):
+        code = self.text("Brain/tools/hub_page/board.js").split("];")[0]
+        places = [code.index(f'["{stage}"') for stage in ("open", "approved", "on hold", "in progress")]
+        self.assertEqual(places, sorted(places))
+
+    def test_the_owner_deletes_items_and_can_put_them_back(self):
+        item, taken, closed = self.add("Secret plan", "--approved"), self.add("Busy", "--approved"), self.add("Ready", "--approved")
+        self.good("start", taken, "--agent", "a")
+        self.good("start", closed, "--agent", "a")
+        self.good("done", closed, "--agent", "a", "--summary", "Old news")
+        gone = self.sent("/api/delete", kind="item", name=item)
+        self.assertNotIn("Secret plan", self.text("Brain/BACKLOG.md") + self.text("Brain/BACKLOG-DONE.md"))
+        self.assertNotIn(item, [i["id"] for i in gone["state"]["backlog"]["items"] + gone["state"]["backlog"]["closed"]])
+        code, out = self.ask("/api/delete", {"kind": "item", "name": taken})
+        self.assertEqual(code, 400)
+        self.assertIn("taken by a", out)
+        self.sent("/api/delete", kind="item", name=taken, take_over=True)
+        self.assertIn("Nobody", self.good("active"))
+        old = self.sent("/api/delete", kind="item", name=closed)
+        self.assertNotIn("Old news", self.text("Brain/BACKLOG-DONE.md"))
+        self.assertIn("nothing recorded", self.good("recall", "deleted"))
+        self.good("check")
+        self.assertEqual(self.ask("/api/delete", {"kind": "item", "name": closed})[0], 400)
+        back = self.sent("/api/restore", id=gone["said"]["undo"])
+        self.assertIn("Secret plan", [i["text"] for i in back["state"]["backlog"]["items"]])
+        self.assertEqual([i["status"] for i in back["state"]["backlog"]["items"]], ["approved"])
+        self.assertIn("Old news", [i["summary"] for i in self.sent("/api/restore", id=old["said"]["undo"])["state"]["backlog"]["closed"]])
+        self.assertEqual(self.ask("/api/restore", {"id": "../../project"})[0], 400)
+
+    def test_the_owner_deletes_knowledge_and_can_put_it_back(self):
+        self.put("Brain/LESSONS.md", self.text("Brain/LESSONS.md").rstrip() + "\n| 2027-01-02 | New lesson | do a | 1 | x |\n| 2027-01-01 | Old \\| lesson | do b | 1 | y |\n")
+        self.put("Brain/skills/our-way/SKILL.md", "---\nname: our-way\ndescription: How we do it here\n---\nText\n")
+        self.put("Brain/skills/our-way/extra/more.md", "More\n")
+        self.good("sync")
+        before, known = self.text("Brain/LESSONS.md"), json.loads(self.ask("/api/state")[1])["knowledge"]
+        lesson = self.sent("/api/delete", kind="lesson", name=known["lessons"][0]["key"])
+        self.assertEqual([entry["date"] for entry in lesson["state"]["knowledge"]["lessons"]], ["2027-01-01"])
+        skill = self.sent("/api/delete", kind="skill", name="our-way")
+        self.assertFalse((self.root / "Brain/skills/our-way").exists())
+        self.assertFalse((self.root / ".claude/skills/our-way").exists())
+        self.assertEqual([d["title"] for d in skill["state"]["knowledge"]["deleted"]], ["our-way", "New lesson"])
+        self.sent("/api/restore", id=lesson["said"]["undo"])
+        self.assertEqual(self.text("Brain/LESSONS.md"), before)
+        self.sent("/api/restore", id=skill["said"]["undo"])
+        self.assertEqual(self.text("Brain/skills/our-way/extra/more.md"), "More\n")
+        self.assertTrue((self.root / ".claude/skills/our-way/SKILL.md").is_file())
+        for name in ("find-code", "../tools", "our-way/extra"):
+            self.assertEqual(self.ask("/api/delete", {"kind": "skill", "name": name})[0], 400)
+        self.assertTrue((self.root / "Brain/skills/find-code/SKILL.md").is_file())
+
+    def test_a_skill_of_the_brain_is_switched_off_and_on(self):
+        off = self.sent("/api/skill", name="find-code", on=False)["state"]["knowledge"]["skills"]
+        self.assertTrue(next(s for s in off if s["name"] == "find-code")["off"])
+        self.assertFalse((self.root / ".claude/skills/find-code").exists())
+        self.sent("/api/skill", name="find-code", on=True)
+        self.assertTrue((self.root / ".claude/skills/find-code/SKILL.md").is_file())
+        self.assertEqual(json.loads(self.text("Brain/project.json"))["skills_off"], [])
+        self.assertEqual(self.ask("/api/skill", {"name": "task-workflow", "on": False})[0], 400)
 
     def test_the_page_shows_the_agents(self):
         self.assertEqual(json.loads(self.ask("/api/agents")[1])["agents"], [])

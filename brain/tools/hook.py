@@ -13,6 +13,7 @@ import core_guard
 import delete_guard
 import hub
 import pipelines
+import read_guard
 import session as sessions
 import share
 import skill_guard
@@ -22,6 +23,7 @@ from common import ROOT, TOOL, guards as guards_of, locked, state_dir, utf8
 
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
 SHELLS = ("Bash", "PowerShell")
+LOOKS = ("Read", "Grep")
 QUESTIONS = ("AskUserQuestion", "EnterPlanMode")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.M)
 COMPACTIONS = 10
@@ -60,6 +62,8 @@ def before_tool(payload, root, state):
     tool, session = payload.get("tool_name", ""), payload.get("session_id") or ""
     if tool in QUESTIONS:
         return None
+    if tool in LOOKS:
+        return shorter(root, payload, state)
     try:
         deletes = delete_guard.refusal(root, payload)
     except Exception as error:
@@ -94,7 +98,15 @@ def before_tool(payload, root, state):
         missing = skill_guard.missing_skill(payload, root, state / "skills")
         if missing:
             return missing
-    return pipelines.nudge(root, payload, state)
+    return pipelines.nudge(root, payload, state) or shorter(root, payload, state)
+
+
+def shorter(root, payload, state):
+    try:
+        return read_guard.refusal(root, payload, state)
+    except Exception as error:
+        print(f"brain hook skipped: reading: {error!r}", file=sys.stderr)
+        return None
 
 
 def compactions(payload):

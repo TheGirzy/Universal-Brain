@@ -58,6 +58,28 @@ class TwoComputers(Project):
         self.assertIn("Another text", "".join(self.rows(self.other)))
         self.assertEqual(self.rows(), self.rows(self.other))
 
+    def test_a_deleted_item_goes_everywhere_and_stays_away(self):
+        one, two, three = (self.add(name, "--approved") for name in ("Secret one", "Secret two", "Secret three"))
+        self.good("start", two, "--agent", "a")
+        self.good("done", two, "--agent", "a", "--summary", "Secret result")
+        self.good("live", root=self.other)
+        self.good("delete", one, two)
+        self.good("live", root=self.other)
+        for root in (self.root, self.other):
+            text = self.text("Brain/BACKLOG.md", root) + self.text("Brain/BACKLOG-DONE.md", root)
+            self.assertNotRegex(text, "Secret (?:one|two|result)")
+            self.good("check", root=root)
+        self.offline()
+        self.good("delete", three, root=self.other)
+        self.good("start", three, "--agent", "a", "--offline")
+        self.offline(False)
+        self.good("live", root=self.other)
+        self.good("live")
+        self.good("live", root=self.other)
+        self.assertEqual((self.rows(), self.rows(name="BACKLOG-DONE")), (self.rows(self.other), self.rows(self.other, "BACKLOG-DONE")))
+        self.assertNotIn("Secret", "".join(self.rows(self.other)))
+        self.assertEqual(self.add("Next"), "B004")
+
     def test_a_change_of_the_owner_reaches_the_other_computer_also_back_and_forth(self):
         item = self.add("Shared", "--approved")
         self.git("add", "-A")

@@ -46,6 +46,7 @@ document.addEventListener("click", event => {
   const b = event.target.closest("button"), d = b?.dataset;
   if (b && !b.disabled) {
     if (d.tab) return show(d.tab);
+    if (tab === "code" && codeStarted && C.data && clickCode(d, b)) return;
     if (d.approve) { b.disabled = true; return act("/api/approve", {ids: [d.approve]}, `${d.approve} is approved`, () => moveItem(d.approve, "open", {}, {silent: true})).then(() => drawItem(true)); }
     if ("all" in d) { const ids = needsYes().filter(d.all === "every" ? () => true : passes()).map(i => i.id); return asked({title: `Approve ${ids.length} items?`, text: "Agents may then start on all of them.", button: "Approve"}).then(yes => yes && act("/api/approve", {ids}, `${ids.length} items are approved`)); }
     if (d.layout) { look.layout = d.layout; kept.set("brain-layout", d.layout); return backlog(); }
@@ -65,6 +66,9 @@ document.addEventListener("click", event => {
     if ("undoitem" in d) { edits = null; return drawItem(true); }
     if (d.copyitem) return copyItem(d.copyitem);
     if (d.again) { b.disabled = true; return act("/api/again", {id: d.again}).then(made => made && openItem(made.said.split(" ")[0])); }
+    if (d.remove) return removeThing(d.kind, d.remove);
+    if (d.restore) { b.disabled = true; return act("/api/restore", {id: d.restore}); }
+    if (d.skill) { b.disabled = true; return act("/api/skill", {name: d.skill, on: b.getAttribute("aria-checked") !== "true"}); }
     if (d.knowledge) { look.knowledge = d.knowledge; return knowledge(); }
     if (d.group) { look.settings = Number(d.group); look.wish = ""; return settings(); }
     if ("update" in d) { b.disabled = true; b.textContent = "Looking…"; return act("/api/update", {}); }
@@ -140,7 +144,7 @@ async function pollAgents() {
     if (changed) noticeChanges(before.agents, fresh.agents);
     if (changed || Date.now() - drawn > 20000) {
       drawn = Date.now();
-      if (["home", "agents", "backlog"].includes(tab) && !byId("home").querySelector(".chart button:hover")) paint(false); else keepPlace(frame);
+      if (["home", "agents", "backlog", "code"].includes(tab) && !byId("home").querySelector(".chart button:hover")) paint(false); else keepPlace(frame);
       drawAgent();
     }
   } catch { return void setTimeout(pollAgents, STATE_EACH); }
